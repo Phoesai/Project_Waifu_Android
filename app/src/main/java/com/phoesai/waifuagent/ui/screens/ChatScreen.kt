@@ -362,7 +362,7 @@ private fun PersonaSummary(
                     StatusChip(persona.callsign, tone = ChipTone.PERSONA)
                 }
                 Text(
-                    text = "Local Room DB · Turso sync in P1-4b · Keys $savedKeyCount/3",
+                    text = "Local Room DB · Keys $savedKeyCount/3",
                     style = WaifuType.Caption,
                     color = WaifuPalette.TextSecondary,
                     maxLines = 1,

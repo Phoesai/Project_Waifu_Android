@@ -56,3 +56,10 @@ jobs:
           name: project-waifu-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload Room schema artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-waifu-room-schemas
+          path: app/schemas
+          if-no-files-found: warn

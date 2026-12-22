@@ -35,6 +35,9 @@ interface MemoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(records: List<MemoryRecordEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(record: MemoryRecordEntity)
+
     @Update
     suspend fun update(record: MemoryRecordEntity)
 
@@ -56,6 +59,12 @@ interface MemoryDao {
     )
     suspend fun recordAccess(ids: List<String>, accessedAt: String)
 
+    @Query("SELECT * FROM memory_records WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<MemoryRecordEntity>
+
+    @Query("UPDATE memory_records SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
+
     @Query("SELECT COUNT(*) FROM memory_records WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 }
@@ -65,14 +74,26 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE id = :id AND deleted_at IS NULL LIMIT 1")
     suspend fun getById(id: String): ConversationEntity?
 
+    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
+    suspend fun getAnyById(id: String): ConversationEntity?
+
     @Query("SELECT * FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1")
     suspend fun getLatestActive(): ConversationEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(conversation: ConversationEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(conversation: ConversationEntity)
+
     @Query("UPDATE conversations SET updated_at = :updatedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun touch(id: String, updatedAt: String)
+
+    @Query("SELECT * FROM conversations WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<ConversationEntity>
+
+    @Query("UPDATE conversations SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
 
     @Query("SELECT COUNT(*) FROM conversations WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -92,8 +113,14 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversation_id = :conversationId AND deleted_at IS NULL ORDER BY created_at ASC")
     suspend fun getActiveMessages(conversationId: String): List<MessageEntity>
 
+    @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): MessageEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(message: MessageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(message: MessageEntity)
 
     @Query(
         """
@@ -103,6 +130,20 @@ interface MessageDao {
         """,
     )
     suspend fun softDeleteByConversation(conversationId: String, deletedAt: String)
+
+    @Query("SELECT * FROM messages WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<MessageEntity>
+
+    @Query(
+        """
+        UPDATE messages
+        SET sync_state = 'SYNCED'
+        WHERE id = :id
+          AND created_at = :expectedCreatedAt
+          AND COALESCE(deleted_at, '') = COALESCE(:expectedDeletedAt, '')
+        """,
+    )
+    suspend fun markSynced(id: String, expectedCreatedAt: String, expectedDeletedAt: String?)
 
     @Query("SELECT COUNT(*) FROM messages WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -140,6 +181,9 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(task: TaskEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(task: TaskEntity)
+
     @Update
     suspend fun update(task: TaskEntity)
 
@@ -148,6 +192,12 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :deletedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String)
+
+    @Query("SELECT * FROM tasks WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<TaskEntity>
+
+    @Query("UPDATE tasks SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
 
     @Query("SELECT COUNT(*) FROM tasks WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -161,8 +211,14 @@ interface SubtaskDao {
     @Query("SELECT * FROM subtasks WHERE task_id = :taskId AND deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC")
     fun observeForTask(taskId: String): Flow<List<SubtaskEntity>>
 
+    @Query("SELECT * FROM subtasks WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): SubtaskEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(subtask: SubtaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(subtask: SubtaskEntity)
 
     @Query("UPDATE subtasks SET completed = :completed, updated_at = :updatedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun setCompleted(id: String, completed: Boolean, updatedAt: String)
@@ -179,6 +235,12 @@ interface SubtaskDao {
     )
     suspend fun softDeleteForTask(taskId: String, deletedAt: String)
 
+    @Query("SELECT * FROM subtasks WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<SubtaskEntity>
+
+    @Query("UPDATE subtasks SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
+
     @Query("SELECT COUNT(*) FROM subtasks WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 }
@@ -188,14 +250,26 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE deleted_at IS NULL ORDER BY reminder_time ASC")
     fun observeReminders(): Flow<List<ReminderEntity>>
 
+    @Query("SELECT * FROM reminders WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ReminderEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(reminder: ReminderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(reminder: ReminderEntity)
 
     @Query("UPDATE reminders SET completed = :completed, updated_at = :updatedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun setCompleted(id: String, completed: Boolean, updatedAt: String)
 
     @Query("UPDATE reminders SET deleted_at = :deletedAt, updated_at = :deletedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String)
+
+    @Query("SELECT * FROM reminders WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<ReminderEntity>
+
+    @Query("UPDATE reminders SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
 
     @Query("SELECT COUNT(*) FROM reminders WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -213,14 +287,26 @@ interface KnowledgeDao {
     )
     fun observeAll(query: String): Flow<List<KnowledgeObjectEntity>>
 
+    @Query("SELECT * FROM knowledge_objects WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): KnowledgeObjectEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(item: KnowledgeObjectEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(item: KnowledgeObjectEntity)
 
     @Update
     suspend fun update(item: KnowledgeObjectEntity)
 
     @Query("UPDATE knowledge_objects SET deleted_at = :deletedAt, updated_at = :deletedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String)
+
+    @Query("SELECT * FROM knowledge_objects WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<KnowledgeObjectEntity>
+
+    @Query("UPDATE knowledge_objects SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
 
     @Query("SELECT COUNT(*) FROM knowledge_objects WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -237,8 +323,20 @@ interface DecisionLogDao {
     )
     fun observeAll(query: String): Flow<List<DecisionLogEntity>>
 
+    @Query("SELECT * FROM decision_logs WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): DecisionLogEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(item: DecisionLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(item: DecisionLogEntity)
+
+    @Query("SELECT * FROM decision_logs WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<DecisionLogEntity>
+
+    @Query("UPDATE decision_logs SET sync_state = 'SYNCED' WHERE id = :id AND created_at = :expectedCreatedAt")
+    suspend fun markSynced(id: String, expectedCreatedAt: String)
 
     @Query("SELECT COUNT(*) FROM decision_logs WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -249,8 +347,36 @@ interface ActionProposalDao {
     @Query("SELECT * FROM action_proposals ORDER BY created_at DESC")
     fun observeAll(): Flow<List<ActionProposalEntity>>
 
+    @Query("SELECT * FROM action_proposals WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ActionProposalEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(proposal: ActionProposalEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(proposal: ActionProposalEntity)
+
+    @Query("SELECT * FROM action_proposals WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<ActionProposalEntity>
+
+    @Query(
+        """
+        UPDATE action_proposals
+        SET sync_state = 'SYNCED'
+        WHERE id = :id
+          AND status = :expectedStatus
+          AND COALESCE(approved_at, '') = COALESCE(:expectedApprovedAt, '')
+          AND COALESCE(executed_at, '') = COALESCE(:expectedExecutedAt, '')
+          AND COALESCE(verified_at, '') = COALESCE(:expectedVerifiedAt, '')
+        """,
+    )
+    suspend fun markSynced(
+        id: String,
+        expectedStatus: String,
+        expectedApprovedAt: String?,
+        expectedExecutedAt: String?,
+        expectedVerifiedAt: String?,
+    )
 
     @Query("SELECT COUNT(*) FROM action_proposals WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
@@ -261,8 +387,20 @@ interface MasterProfileDao {
     @Query("SELECT * FROM master_profile WHERE id = 'master-profile' LIMIT 1")
     suspend fun getProfile(): MasterProfileEntity?
 
+    @Query("SELECT * FROM master_profile WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): MasterProfileEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(profile: MasterProfileEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFromRemote(profile: MasterProfileEntity)
+
+    @Query("SELECT * FROM master_profile WHERE sync_state = 'PENDING'")
+    suspend fun getPendingSync(): List<MasterProfileEntity>
+
+    @Query("UPDATE master_profile SET sync_state = 'SYNCED' WHERE id = :id AND updated_at = :expectedUpdatedAt")
+    suspend fun markSynced(id: String, expectedUpdatedAt: String)
 
     @Query("SELECT COUNT(*) FROM master_profile WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
