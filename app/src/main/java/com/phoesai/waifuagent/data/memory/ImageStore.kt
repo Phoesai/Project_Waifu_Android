@@ -7,10 +7,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import android.util.Log
+import com.phoesai.waifuagent.data.ai.EncodedImage
 import com.phoesai.waifuagent.data.ai.ImageEncodeResult
 import com.phoesai.waifuagent.data.ai.ImageEncoder
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,17 +26,28 @@ class ImageStore(context: Context) {
         mkdirs()
     }
 
+    suspend fun persistEncoded(encoded: EncodedImage): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val bytes = Base64.decode(encoded.base64, Base64.NO_WRAP)
+            val file = File(attachmentsDir, "${UUID.randomUUID()}.jpg")
+            file.writeBytes(bytes)
+            Result.success(file.absolutePath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist encoded image attachment (${e.javaClass.simpleName})")
+            Result.failure(e)
+        }
+    }
+
     suspend fun persistFromUri(resolver: ContentResolver, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
             when (val encoded = ImageEncoder.encodeForGemini(resolver, uri)) {
                 is ImageEncodeResult.Failure -> Result.failure(IllegalStateException(encoded.message))
-                is ImageEncodeResult.Success -> {
-                    val bytes = Base64.decode(encoded.image.base64, Base64.DEFAULT)
-                    val file = File(attachmentsDir, "${UUID.randomUUID()}.jpg")
-                    file.writeBytes(bytes)
-                    Result.success(file.absolutePath)
-                }
+                is ImageEncodeResult.Success -> persistEncoded(encoded.image)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist image attachment (${e.javaClass.simpleName})")
             Result.failure(e)
@@ -54,6 +67,8 @@ class ImageStore(context: Context) {
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             BitmapFactory.decodeFile(localPath, opts)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to decode attachment thumbnail (${e.javaClass.simpleName})")
             null
@@ -67,6 +82,8 @@ class ImageStore(context: Context) {
                 if (file.exists() && file.parentFile?.canonicalPath == attachmentsDir.canonicalPath) {
                     file.delete()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to delete attachment (${e.javaClass.simpleName})")
             }

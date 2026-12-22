@@ -71,6 +71,25 @@ object WaifuType {
 }
 
 /**
+ * Widens line-height without vertical trimming when [text] contains standard Myanmar Unicode
+ * (`\u1000`–`\u109F`) so stacked ascenders/descenders are not clipped on compact cards or dialogs.
+ */
+fun TextStyle.withBurmeseLineHeight(text: String): TextStyle =
+    if (text.any { it in '\u1000'..'\u109F' }) {
+        val targetLineHeight = when {
+            fontSize.value >= 16f -> 32.sp
+            fontSize.value >= 13f -> 30.sp
+            else -> 24.sp
+        }
+        copy(
+            lineHeight = targetLineHeight,
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        )
+    } else {
+        this
+    }
+
+/**
  * Persona palette, animated on persona change. Every property has its own backing [State], so
  * a fade only invalidates the scopes that read it (ideally while drawing), not the whole tree.
  */

@@ -1,15 +1,21 @@
 package com.phoesai.waifuagent.data.ai
 
+import android.util.Log
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 data class HttpResponse(
@@ -21,10 +27,11 @@ data class HttpResponse(
 /**
  * Minimal HTTPS JSON POST client built on Android SDK [HttpsURLConnection].
  *
- * Security invariants:
+ * Security & cancellation invariants:
  * - Never logs headers, API keys, URLs with secrets, or raw bodies.
  * - Bounds response reading so large payloads cannot exhaust 8 GB device memory.
- * - Always disconnects cleanly and rethrows [CancellationException].
+ * - On coroutine cancellation, disconnects the socket on a daemon thread so blocking reads
+ *   abort promptly without risking NetworkOnMainThreadException, and rethrows [CancellationException].
  */
 class AiHttpClient(
     private val connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
@@ -35,13 +42,45 @@ class AiHttpClient(
         headers: Map<String, String>,
         jsonBody: String,
     ): HttpResponse = withContext(Dispatchers.IO) {
-        var connection: HttpsURLConnection? = null
+        val connectionRef = AtomicReference<HttpsURLConnection?>(null)
+        val cancelled = AtomicBoolean(false)
+
+        fun disconnectQuietly(conn: HttpsURLConnection?) {
+            if (conn == null) return
+            try {
+                conn.disconnect()
+            } catch (e: Exception) {
+                Log.d(TAG, "Socket disconnect error (${e.javaClass.simpleName})")
+            }
+        }
+
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                cancelled.set(true)
+                val activeConn = connectionRef.getAndSet(null)
+                if (activeConn != null) {
+                    // invokeOnCompletion may run on the main thread when the user taps Stop;
+                    // disconnect off-thread to avoid NetworkOnMainThreadException.
+                    Thread({ disconnectQuietly(activeConn) }, "ai-http-cancel")
+                        .apply { isDaemon = true }
+                        .start()
+                }
+            }
+        }
+
         try {
+            coroutineContext.ensureActive()
             val opened = URL(url).openConnection()
             if (opened !is HttpsURLConnection) {
                 throw IOException("Only HTTPS endpoints are allowed.")
             }
-            connection = opened.apply {
+            connectionRef.set(opened)
+            if (cancelled.get() || !coroutineContext.isActive) {
+                disconnectQuietly(connectionRef.getAndSet(null))
+                throw CancellationException("HTTP request cancelled before connecting.")
+            }
+
+            opened.apply {
                 requestMethod = "POST"
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
@@ -53,30 +92,46 @@ class AiHttpClient(
             }
 
             val payload = jsonBody.toByteArray(StandardCharsets.UTF_8)
-            connection.setFixedLengthStreamingMode(payload.size)
-            connection.outputStream.use { out ->
+            opened.setFixedLengthStreamingMode(payload.size)
+            opened.outputStream.use { out ->
                 out.write(payload)
                 out.flush()
             }
 
-            val code = connection.responseCode
-            val stream: InputStream? = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.let { readUtf8Bounded(it, MAX_RESPONSE_BYTES) }.orEmpty()
-            val retryAfter = parseRetryAfterSeconds(connection.getHeaderField("Retry-After"))
+            coroutineContext.ensureActive()
+            val code = opened.responseCode
+            val stream: InputStream? = if (code in 200..299) opened.inputStream else opened.errorStream
+            val body = stream?.let { readUtf8Bounded(it, MAX_RESPONSE_BYTES, cancelled) }.orEmpty()
+            coroutineContext.ensureActive()
+            val retryAfter = parseRetryAfterSeconds(opened.getHeaderField("Retry-After"))
             HttpResponse(statusCode = code, body = body, retryAfterSeconds = retryAfter)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: IOException) {
+            if (cancelled.get() || !coroutineContext.isActive) {
+                throw CancellationException("HTTP request cancelled.").apply { initCause(e) }
+            }
+            throw e
         } finally {
-            connection?.disconnect()
+            cancelHandle?.dispose()
+            disconnectQuietly(connectionRef.getAndSet(null))
         }
     }
 
-    private fun readUtf8Bounded(raw: InputStream, maxBytes: Int): String {
+    private suspend fun readUtf8Bounded(
+        raw: InputStream,
+        maxBytes: Int,
+        cancelled: AtomicBoolean,
+    ): String {
         BufferedInputStream(raw).use { input ->
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(8 * 1024)
             var total = 0
             while (total < maxBytes) {
+                if (cancelled.get()) {
+                    throw CancellationException("HTTP response read cancelled.")
+                }
+                coroutineContext.ensureActive()
                 val read = input.read(buffer, 0, minOf(buffer.size, maxBytes - total))
                 if (read == -1) break
                 out.write(buffer, 0, read)
@@ -92,6 +147,7 @@ class AiHttpClient(
     }
 
     private companion object {
+        const val TAG = "AiHttpClient"
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 45_000
         const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024

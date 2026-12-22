@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -92,6 +93,10 @@ import com.phoesai.waifuagent.ui.theme.StatusChip
 import com.phoesai.waifuagent.ui.theme.WaifuPalette
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
+import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
+
+// Items preceding messages in LazyColumn: persona, hud, hud-preview, quick-actions.
+private const val CHAT_HEADER_ITEM_COUNT = 4
 
 @Composable
 fun ChatScreen(
@@ -118,7 +123,7 @@ fun ChatScreen(
 
     LaunchedEffect(controller.messages.size) {
         if (controller.messages.isNotEmpty()) {
-            listState.animateScrollToItem(controller.messages.lastIndex + 4)
+            listState.animateScrollToItem(controller.messages.lastIndex + CHAT_HEADER_ITEM_COUNT)
         }
     }
 
@@ -195,15 +200,15 @@ fun ChatScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Saved to L${saved.level} Memory: ${saved.title}",
-                        style = WaifuType.Caption,
+                        style = WaifuType.Caption.withBurmeseLineHeight(saved.title),
                         color = WaifuPalette.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = controller::undoAutoSavedMemory) { Text("Undo", color = WaifuPalette.Warning) }
-                    IconButton(onClick = controller::dismissAutoSavedBanner, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = WaifuPalette.TextSecondary, modifier = Modifier.size(16.dp))
+                    IconButton(onClick = controller::dismissAutoSavedBanner, modifier = Modifier.size(MinTouchTarget)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = WaifuPalette.TextSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -259,10 +264,14 @@ fun ChatScreen(
             onDismissRequest = { saveMemoryTarget = null },
             title = { Text("Save to Memory (L1–L7)") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val previewText = target.text.take(120)
                     Text(
-                        text = target.text.take(120),
-                        style = WaifuType.Caption,
+                        text = previewText,
+                        style = WaifuType.Caption.withBurmeseLineHeight(previewText),
                         color = WaifuPalette.TextSecondary,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -308,7 +317,7 @@ fun ChatScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear chat?") },
-            text = { Text("Removes all messages from this in-memory session.") },
+            text = { Text("Soft-deletes all messages from local Room storage and removes copied image attachments.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -484,12 +493,12 @@ private fun ChatBubble(
                     }
                     MarkdownText(markdown = message.text)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        IconButton(onClick = onSaveToMemory, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = onSaveToMemory, modifier = Modifier.size(MinTouchTarget)) {
                             Icon(
                                 Icons.Rounded.BookmarkAdd,
                                 contentDescription = "Save to Memory",
                                 tint = WaifuPalette.TextSecondary,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

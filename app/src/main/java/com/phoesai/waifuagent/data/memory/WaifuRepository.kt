@@ -1,6 +1,7 @@
 package com.phoesai.waifuagent.data.memory
 
 import android.util.Log
+import androidx.room.withTransaction
 import com.phoesai.waifuagent.data.ai.AiProvider
 import com.phoesai.waifuagent.data.ai.ChatMessage
 import com.phoesai.waifuagent.data.ai.MessageRole
@@ -371,9 +372,13 @@ class WaifuRepository(
 
     /**
      * Compact prioritized slice: L0, L4, L3, L1, L2, then others.
-     * L0 invariants are NEVER dropped when trimming to [maxChars].
+     * L0 invariants are never dropped when trimming to [maxChars].
+     * Set [recordAccess] to false when only reading the count for UI display.
      */
-    suspend fun buildContextSlice(maxChars: Int = 1_800): ContextSlice = withContext(Dispatchers.IO) {
+    suspend fun buildContextSlice(
+        maxChars: Int = 1_800,
+        recordAccess: Boolean = true,
+    ): ContextSlice = withContext(Dispatchers.IO) {
         try {
             val all = memoryDao.getAllActive()
             val priorityOrder = listOf(0, 4, 3, 1, 2, 5, 6, 7)
@@ -398,7 +403,9 @@ class WaifuRepository(
                 usedIds += item.id
             }
 
-            recordMemoryAccess(usedIds.filterNot { id -> l0.any { it.id == id } })
+            if (recordAccess) {
+                recordMemoryAccess(usedIds.filterNot { id -> l0.any { it.id == id } })
+            }
             ContextSlice(text = builder.toString().trim(), injectedCount = usedIds.size)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to build memory context slice (${e.javaClass.simpleName})")
@@ -549,7 +556,11 @@ class WaifuRepository(
 
     suspend fun softDeleteTask(taskId: String): DbResult<Unit> = withContext(Dispatchers.IO) {
         try {
-            taskDao.softDelete(taskId, nowIsoUtc())
+            val now = nowIsoUtc()
+            db.withTransaction {
+                taskDao.softDelete(taskId, now)
+                subtaskDao.softDeleteForTask(taskId, now)
+            }
             DbResult.Success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to delete task (${e.javaClass.simpleName})")
@@ -642,10 +653,13 @@ class WaifuRepository(
         )
     }
 
-    private fun extractLocalImagePath(metadata: String): String? = try {
-        JSONObject(metadata).optString("localImagePath", "").ifBlank { null }
-    } catch (_: Exception) {
-        null
+    private fun extractLocalImagePath(metadata: String): String? {
+        return try {
+            JSONObject(metadata).optString("localImagePath", "").ifBlank { null }
+        } catch (e: Exception) {
+            Log.w(TAG, "Malformed message metadata while reading localImagePath (${e.javaClass.simpleName})")
+            null
+        }
     }
 
     companion object {
