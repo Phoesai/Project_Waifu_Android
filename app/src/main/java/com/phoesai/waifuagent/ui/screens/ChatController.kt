@@ -29,6 +29,7 @@ data class PendingDelegation(
     val prompt: String,
     val imageUri: Uri?,
     val suggestion: DelegationSuggestion,
+    val clearDraftOnSend: Boolean,
 )
 
 enum class QuickAction(val label: String, val prompt: String) {
@@ -68,6 +69,7 @@ class ChatController(
     private val router = AiRouter(secretStore)
     private var activeJob: Job? = null
     private var statusResetJob: Job? = null
+    private var activeRequestId: Long = 0L
 
     val messages = mutableStateListOf<ChatMessage>()
     var inputText by mutableStateOf("")
@@ -86,6 +88,7 @@ class ChatController(
     fun setPreviewHudState(state: AICoreState) {
         if (!isSending && pendingDelegation == null) {
             statusResetJob?.cancel()
+            statusResetJob = null
             hudState = state
         }
     }
@@ -101,8 +104,9 @@ class ChatController(
         bypassDelegation: Boolean = false,
     ) {
         if (isSending) return
+        val isFromDraft = overrideText == null
         val text = (overrideText ?: inputText).trim()
-        val imageUri = if (overrideText == null) attachedImageUri else null
+        val imageUri = if (isFromDraft) attachedImageUri else null
         if (text.isEmpty() && imageUri == null) return
 
         lockedNote = null
@@ -112,14 +116,19 @@ class ChatController(
                 if (settings.personaLocked) {
                     lockedNote = "Persona Lock on · staying with ${persona.displayName} (suggested ${suggestion.target.displayName})."
                 } else {
-                    pendingDelegation = PendingDelegation(text, imageUri, suggestion)
+                    pendingDelegation = PendingDelegation(
+                        prompt = text,
+                        imageUri = imageUri,
+                        suggestion = suggestion,
+                        clearDraftOnSend = isFromDraft,
+                    )
                     hudState = AICoreState.WAITING_APPROVAL
                     return
                 }
             }
         }
 
-        if (overrideText == null) {
+        if (isFromDraft) {
             inputText = ""
             attachedImageUri = null
         }
@@ -131,19 +140,19 @@ class ChatController(
         settings: AppSettings,
         onPersonaSelected: (WaifuPersona) -> Unit,
     ) {
+        if (isSending) return
         val pending = pendingDelegation ?: return
         pendingDelegation = null
-        inputText = ""
-        attachedImageUri = null
+        clearDraftIfMatches(pending)
         onPersonaSelected(pending.suggestion.target)
         executeSend(pending.suggestion.target, settings, pending.prompt, pending.imageUri)
     }
 
     fun keepCurrentAndSend(persona: WaifuPersona, settings: AppSettings) {
+        if (isSending) return
         val pending = pendingDelegation ?: return
         pendingDelegation = null
-        inputText = ""
-        attachedImageUri = null
+        clearDraftIfMatches(pending)
         executeSend(persona, settings, pending.prompt, pending.imageUri)
     }
 
@@ -153,11 +162,16 @@ class ChatController(
     }
 
     fun stopActiveRequest() {
-        activeJob?.cancel()
+        // Advance requestId before cancelling so a slow-to-unwind coroutine cannot overwrite
+        // state belonging to a subsequent request.
+        activeRequestId++
+        val jobToCancel = activeJob
         activeJob = null
         statusResetJob?.cancel()
+        statusResetJob = null
         isSending = false
         hudState = AICoreState.IDLE
+        jobToCancel?.cancel()
     }
 
     fun clearChat() {
@@ -168,13 +182,21 @@ class ChatController(
         messages.clear()
     }
 
+    private fun clearDraftIfMatches(pending: PendingDelegation) {
+        if (!pending.clearDraftOnSend) return
+        if (inputText.trim() == pending.prompt) inputText = ""
+        if (attachedImageUri == pending.imageUri) attachedImageUri = null
+    }
+
     private fun executeSend(
         persona: WaifuPersona,
         settings: AppSettings,
         text: String,
         imageUri: Uri?,
     ) {
+        val requestId = ++activeRequestId
         statusResetJob?.cancel()
+        statusResetJob = null
         lastErrorMissingKeys = false
         val historySnapshot = messages.toList()
         val displayPrompt = text.ifEmpty { "Please inspect this attached image." }
@@ -195,18 +217,22 @@ class ChatController(
                     when (val encoded = ImageEncoder.encodeForGemini(appContext.contentResolver, imageUri)) {
                         is ImageEncodeResult.Success -> encoded.image
                         is ImageEncodeResult.Failure -> {
-                            messages += ChatMessage(
-                                role = MessageRole.SYSTEM,
-                                personaId = persona.id,
-                                text = "Image error: ${encoded.message}",
-                            )
-                            hudState = AICoreState.ERROR
+                            if (activeRequestId == requestId) {
+                                messages += ChatMessage(
+                                    role = MessageRole.SYSTEM,
+                                    personaId = persona.id,
+                                    text = "Image error: ${encoded.message}",
+                                )
+                                hudState = AICoreState.ERROR
+                            }
                             return@launch
                         }
                     }
                 } else {
                     null
                 }
+
+                if (activeRequestId != requestId) return@launch
 
                 val result = router.send(
                     persona = persona,
@@ -215,9 +241,13 @@ class ChatController(
                     userText = displayPrompt,
                     attachedImage = encodedImage,
                     onTryingProvider = { _, isFallback ->
-                        hudState = if (isFallback) AICoreState.EXECUTING else AICoreState.THINKING
+                        if (activeRequestId == requestId) {
+                            hudState = if (isFallback) AICoreState.EXECUTING else AICoreState.THINKING
+                        }
                     },
                 )
+
+                if (activeRequestId != requestId) return@launch
 
                 when (result) {
                     is AiResult.Success -> {
@@ -231,7 +261,7 @@ class ChatController(
                             fallbackNotes = notes,
                         )
                         hudState = AICoreState.SUCCESS
-                        scheduleIdleReset()
+                        scheduleIdleReset(requestId)
                     }
                     is AiResult.Failure -> {
                         lastErrorMissingKeys = result.missingAllKeys
@@ -254,20 +284,24 @@ class ChatController(
                     }
                 }
             } catch (e: CancellationException) {
-                hudState = AICoreState.IDLE
+                if (activeRequestId == requestId) {
+                    hudState = AICoreState.IDLE
+                }
                 throw e
             } finally {
-                isSending = false
-                activeJob = null
+                if (activeRequestId == requestId) {
+                    isSending = false
+                    activeJob = null
+                }
             }
         }
     }
 
-    private fun scheduleIdleReset() {
+    private fun scheduleIdleReset(requestId: Long) {
         statusResetJob?.cancel()
         statusResetJob = scope.launch {
             delay(1_800L)
-            if (!isSending && pendingDelegation == null && hudState == AICoreState.SUCCESS) {
+            if (activeRequestId == requestId && !isSending && pendingDelegation == null && hudState == AICoreState.SUCCESS) {
                 hudState = AICoreState.IDLE
             }
         }

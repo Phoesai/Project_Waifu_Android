@@ -92,6 +92,9 @@ import com.phoesai.waifuagent.ui.theme.WaifuPalette
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
 
+// Items preceding messages in LazyColumn: persona, hud, hud-preview, quick-actions.
+private const val CHAT_HEADER_ITEM_COUNT = 4
+
 @Composable
 fun ChatScreen(
     persona: WaifuPersona,
@@ -113,7 +116,7 @@ fun ChatScreen(
 
     LaunchedEffect(controller.messages.size) {
         if (controller.messages.isNotEmpty()) {
-            listState.animateScrollToItem(controller.messages.lastIndex + 3)
+            listState.animateScrollToItem(controller.messages.lastIndex + CHAT_HEADER_ITEM_COUNT)
         }
     }
 
