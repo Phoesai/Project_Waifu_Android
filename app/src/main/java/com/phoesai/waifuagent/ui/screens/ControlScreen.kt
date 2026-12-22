@@ -200,30 +200,30 @@ private fun TursoSyncSection(
                 tone = if (pendingSyncCount > 0) ChipTone.WARNING else ChipTone.NEUTRAL,
             )
         }
-        if (syncState.lastSyncAt != null) {
+        syncState.lastSyncAt?.let { lastAt ->
             Text(
-                text = "Last sync: ${syncState.lastSyncAt}",
+                text = "Last sync: $lastAt",
                 style = WaifuType.Caption,
                 color = WaifuPalette.TextSecondary,
             )
         }
-        if (!syncState.lastSummary.isNullOrBlank()) {
+        syncState.lastSummary?.takeIf { it.isNotBlank() }?.let { summary ->
             Text(
-                text = syncState.lastSummary,
+                text = summary,
                 style = WaifuType.Body,
                 color = WaifuPalette.TextPrimary,
             )
         }
-        if (!syncState.lastTestResult.isNullOrBlank()) {
+        syncState.lastTestResult?.takeIf { it.isNotBlank() }?.let { testOk ->
             Text(
-                text = syncState.lastTestResult,
+                text = testOk,
                 style = WaifuType.Caption,
                 color = WaifuPalette.Success,
             )
         }
-        if (!syncState.lastError.isNullOrBlank()) {
+        syncState.lastError?.takeIf { it.isNotBlank() }?.let { err ->
             Text(
-                text = syncState.lastError,
+                text = err,
                 style = WaifuType.Caption,
                 color = WaifuPalette.DangerText,
             )

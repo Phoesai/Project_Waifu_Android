@@ -125,6 +125,23 @@ class ChatController(
         }
     }
 
+    /** Refreshes messages and memory badge from Room (e.g., after a Turso cloud sync). */
+    fun reloadMessages() {
+        if (isSending || pendingDelegation != null) return
+        scope.launch {
+            when (val loaded = repository.loadMessages(conversationId)) {
+                is DbResult.Failure -> dbErrorBanner = loaded.message
+                is DbResult.Success -> {
+                    if (!isSending && pendingDelegation == null) {
+                        messages.clear()
+                        messages.addAll(loaded.value)
+                    }
+                }
+            }
+            refreshMemoryCount()
+        }
+    }
+
     fun dismissDbError() {
         dbErrorBanner = null
     }
