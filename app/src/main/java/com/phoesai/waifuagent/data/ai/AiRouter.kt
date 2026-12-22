@@ -285,33 +285,37 @@ class AiRouter(
             .toString()
     }
 
-    private fun parseGeminiReply(body: String): ProviderOutcome.Success? = try {
-        val root = JSONObject(body)
-        val candidates = root.optJSONArray("candidates") ?: return null
-        if (candidates.length() == 0) return null
-        val parts = candidates.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts") ?: return null
-        val text = buildString {
-            for (i in 0 until parts.length()) {
-                val part = parts.optJSONObject(i) ?: continue
-                val chunk = part.optString("text", "")
-                if (chunk.isNotEmpty()) append(chunk)
-            }
-        }.trim()
-        if (text.isEmpty()) null else ProviderOutcome.Success(text)
-    } catch (e: Exception) {
-        Log.w(TAG, "Failed to parse Gemini JSON (${e.javaClass.simpleName})")
-        null
+    private fun parseGeminiReply(body: String): ProviderOutcome.Success? {
+        return try {
+            val root = JSONObject(body)
+            val candidates = root.optJSONArray("candidates") ?: return null
+            if (candidates.length() == 0) return null
+            val parts = candidates.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts") ?: return null
+            val text = buildString {
+                for (i in 0 until parts.length()) {
+                    val part = parts.optJSONObject(i) ?: continue
+                    val chunk = part.optString("text", "")
+                    if (chunk.isNotEmpty()) append(chunk)
+                }
+            }.trim()
+            if (text.isEmpty()) null else ProviderOutcome.Success(text)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to parse Gemini JSON (${e.javaClass.simpleName})")
+            null
+        }
     }
 
-    private fun parseOpenAiReply(body: String): ProviderOutcome.Success? = try {
-        val root = JSONObject(body)
-        val choices = root.optJSONArray("choices") ?: return null
-        if (choices.length() == 0) return null
-        val content = choices.getJSONObject(0).optJSONObject("message")?.optString("content", "").orEmpty().trim()
-        if (content.isEmpty()) null else ProviderOutcome.Success(content)
-    } catch (e: Exception) {
-        Log.w(TAG, "Failed to parse OpenAI-compatible JSON (${e.javaClass.simpleName})")
-        null
+    private fun parseOpenAiReply(body: String): ProviderOutcome.Success? {
+        return try {
+            val root = JSONObject(body)
+            val choices = root.optJSONArray("choices") ?: return null
+            if (choices.length() == 0) return null
+            val content = choices.getJSONObject(0).optJSONObject("message")?.optString("content", "").orEmpty().trim()
+            if (content.isEmpty()) null else ProviderOutcome.Success(content)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to parse OpenAI-compatible JSON (${e.javaClass.simpleName})")
+            null
+        }
     }
 
     private fun sanitizeErrorMessage(provider: AiProvider, statusCode: Int, body: String): String {
