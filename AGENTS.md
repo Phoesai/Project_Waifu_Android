@@ -5,6 +5,17 @@ Build a native Android AI Assistant (`Project_Waifu_Android`, package `com.phoes
 
 Read `docs/UNIFIED_WAIFU_SPEC.md` before designing or implementing any feature.
 
+## Repo Skills (`.agents/skills/`)
+Load only the skill(s) relevant to the current task to save context tokens:
+
+| Skill | Path | Read when |
+|---|---|---|
+| **Compose Cyberpunk UI** | `.agents/skills/compose-cyberpunk-ui/SKILL.md` | Building or polishing Compose UI, persona themes, `AICoreHUD`, glass cards, Myanmar text, or safe-area layouts |
+| **Android CI & Keystore Safety** | `.agents/skills/android-ci-keystore-safety/SKILL.md` | Touching Gradle/CI workflows, `AndroidManifest.xml`, Keystore/secrets, AI routing, Turso/Room schema, or permission/approval gates |
+| **Waifu Concise Workflow** | `.agents/skills/waifu-concise-workflow/SKILL.md` | Every coding task (branch/PR discipline, scoped edits, honest CI check, terse report) |
+
+*(If your agent runtime does not auto-discover `.agents/skills/`, open the matching `SKILL.md` manually before editing.)*
+
 ## Build & Workflow Constraints
 - **Cloud Build Only:** The developer's PC has 8 GB RAM and NO Android Studio/Emulator. Every change must build cleanly via **GitHub Actions** (`./gradlew assembleDebug`).
 - Keep Gradle memory/caching sensible in `.github/workflows/android-build.yml` and upload the debug APK as a workflow artifact.
