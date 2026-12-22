@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.phoesai.waifuagent.data.db.WaifuDatabase
+import com.phoesai.waifuagent.data.memory.ImageStore
+import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.ui.navigation.WaifuApp
@@ -21,6 +24,9 @@ class MainActivity : ComponentActivity() {
 
         val settingsRepository = AppSettingsRepository(this)
         val secretStore = SecretStore(this)
-        setContent { WaifuApp(settingsRepository, secretStore) }
+        val database = WaifuDatabase.getInstance(applicationContext)
+        val imageStore = ImageStore(applicationContext)
+        val waifuRepository = WaifuRepository(database, imageStore)
+        setContent { WaifuApp(settingsRepository, secretStore, waifuRepository) }
     }
 }

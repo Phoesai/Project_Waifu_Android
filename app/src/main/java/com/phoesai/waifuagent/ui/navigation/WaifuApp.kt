@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.security.SecretStore
+import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
@@ -35,21 +37,31 @@ import com.phoesai.waifuagent.ui.screens.ToolsScreen
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
 import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import kotlinx.coroutines.launch
 
 /** App shell: persona theme, header, the selected tab, and the bottom bar. */
 @Composable
-fun WaifuApp(settingsRepository: AppSettingsRepository, secretStore: SecretStore) {
+fun WaifuApp(
+    settingsRepository: AppSettingsRepository,
+    secretStore: SecretStore,
+    repository: WaifuRepository,
+) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val secretStatuses by secretStore.statuses.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     val tabStates = rememberSaveableStateHolder()
     val persona = WaifuPersona.fromId(settings.activePersonaId)
-    val selectPersona = { next: WaifuPersona -> settingsRepository.update { it.copy(activePersonaId = next.id) } }
+    val appScope = rememberCoroutineScope()
+    val updateSettings: ((AppSettings) -> AppSettings) -> Unit = { transform ->
+        settingsRepository.update(transform)
+        val updated = settingsRepository.settings.value
+        appScope.launch { repository.syncMasterProfile(updated) }
+    }
+    val selectPersona = { next: WaifuPersona -> updateSettings { it.copy(activePersonaId = next.id) } }
 
     val appContext = LocalContext.current.applicationContext
-    val chatScope = rememberCoroutineScope()
-    val chatController = remember(appContext, secretStore) {
-        ChatController(appContext, secretStore, chatScope)
+    val chatController = remember(appContext, secretStore, repository) {
+        ChatController(appContext, secretStore, repository, appScope, settingsRepository.settings.value)
     }
 
     LaunchedEffect(secretStore) { secretStore.refresh() }
@@ -81,9 +93,10 @@ fun WaifuApp(settingsRepository: AppSettingsRepository, secretStore: SecretStore
                                 controller = chatController,
                                 onPersonaSelected = selectPersona,
                                 onOpenControl = { tab = AppTab.CONTROL },
+                                onOpenBrain = { tab = AppTab.BRAIN },
                             )
-                            AppTab.ASSISTANT -> AssistantScreen()
-                            AppTab.BRAIN -> BrainScreen()
+                            AppTab.ASSISTANT -> AssistantScreen(repository = repository)
+                            AppTab.BRAIN -> BrainScreen(repository = repository, activePersona = persona)
                             AppTab.TOOLS -> ToolsScreen()
                             AppTab.CONTROL -> ControlScreen(
                                 settings = settings,
@@ -91,7 +104,7 @@ fun WaifuApp(settingsRepository: AppSettingsRepository, secretStore: SecretStore
                                 secretStore = secretStore,
                                 secretStatuses = secretStatuses,
                                 onPersonaSelected = selectPersona,
-                                onSettingsChange = settingsRepository::update,
+                                onSettingsChange = updateSettings,
                             )
                         }
                     }

@@ -35,13 +35,15 @@ class AiRouter(
         userText: String,
         attachedImage: EncodedImage? = null,
         openRouterModelOverride: String? = null,
+        memoryContext: String = "",
+        pendingTasksContext: String = "",
         onTryingProvider: (provider: AiProvider, isFallback: Boolean) -> Unit = { _, _ -> },
     ): AiResult {
         val attempts = mutableListOf<AttemptSummary>()
         var configuredCount = 0
         var providerAttemptIndex = 0
 
-        val systemPrompt = buildSystemPrompt(persona, settings)
+        val systemPrompt = buildSystemPrompt(persona, settings, memoryContext, pendingTasksContext)
         val trimmedHistory = trimContext(history, MAX_HISTORY_MESSAGES)
 
         for (provider in AiProvider.FALLBACK_ORDER) {
@@ -203,7 +205,12 @@ class AiRouter(
             provider.defaultModel
         }
 
-    private fun buildSystemPrompt(persona: WaifuPersona, settings: AppSettings): String {
+    private fun buildSystemPrompt(
+        persona: WaifuPersona,
+        settings: AppSettings,
+        memoryContext: String,
+        pendingTasksContext: String,
+    ): String {
         val languageHint = when (settings.voiceLanguage) {
             VoiceLanguage.BURMESE ->
                 "Reply language preference: my-MM. When writing Burmese, ALWAYS use standard Myanmar Unicode (never Zawgyi)."
@@ -216,6 +223,16 @@ class AiRouter(
             append(languageHint)
             append("\nTime zone: ${settings.timezone}.")
             append("\nFormat replies cleanly using lightweight Markdown when helpful.")
+            if (memoryContext.isNotBlank()) {
+                append("\n\n<local_memory_context>\n")
+                append(memoryContext.trim())
+                append("\n</local_memory_context>")
+            }
+            if (pendingTasksContext.isNotBlank()) {
+                append("\n\n<local_pending_tasks>\n")
+                append(pendingTasksContext.trim())
+                append("\n</local_pending_tasks>")
+            }
         }
     }
 

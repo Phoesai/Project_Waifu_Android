@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -100,10 +101,14 @@ fun ChatScreen(
     controller: ChatController,
     onPersonaSelected: (WaifuPersona) -> Unit,
     onOpenControl: () -> Unit,
+    onOpenBrain: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val context = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
+    var saveMemoryTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var selectedSaveLevel by remember { mutableStateOf(3) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -113,7 +118,7 @@ fun ChatScreen(
 
     LaunchedEffect(controller.messages.size) {
         if (controller.messages.isNotEmpty()) {
-            listState.animateScrollToItem(controller.messages.lastIndex + 3)
+            listState.animateScrollToItem(controller.messages.lastIndex + 4)
         }
     }
 
@@ -160,7 +165,47 @@ fun ChatScreen(
                     activePersona = persona,
                     showOpenControl = controller.lastErrorMissingKeys && message.role == MessageRole.SYSTEM,
                     onOpenControl = onOpenControl,
+                    onSaveToMemory = {
+                        selectedSaveLevel = 3
+                        saveMemoryTarget = message
+                    },
                 )
+            }
+        }
+
+        controller.dbErrorBanner?.let { err ->
+            GlassPanel(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                tint = GlassTint.CRIMSON,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(err, style = WaifuType.Caption, color = WaifuPalette.DangerText, modifier = Modifier.weight(1f))
+                    TextButton(onClick = controller::dismissDbError) { Text("Dismiss") }
+                }
+            }
+        }
+
+        controller.lastAutoSavedMemory?.let { saved ->
+            GlassPanel(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                tint = GlassTint.CYAN,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Saved to L${saved.level} Memory: ${saved.title}",
+                        style = WaifuType.Caption,
+                        color = WaifuPalette.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = controller::undoAutoSavedMemory) { Text("Undo", color = WaifuPalette.Warning) }
+                    IconButton(onClick = controller::dismissAutoSavedBanner, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = WaifuPalette.TextSecondary, modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
 
@@ -197,13 +242,65 @@ fun ChatScreen(
             text = controller.inputText,
             isSending = controller.isSending,
             hasAttachment = controller.attachedImageUri != null,
+            injectedMemoryCount = controller.injectedMemoryCount,
             onTextChange = { controller.inputText = it },
             onPickImage = {
                 imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
+            onOpenBrain = onOpenBrain,
             onSend = { controller.submit(persona, settings) },
             onStop = controller::stopActiveRequest,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 4.dp),
+        )
+    }
+
+    saveMemoryTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { saveMemoryTarget = null },
+            title = { Text("Save to Memory (L1–L7)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = target.text.take(120),
+                        style = WaifuType.Caption,
+                        color = WaifuPalette.TextSecondary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        (1..7).forEach { lvl ->
+                            ChoiceChip(
+                                label = "L$lvl",
+                                selected = selectedSaveLevel == lvl,
+                                onClick = { selectedSaveLevel = lvl },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val msg = target
+                        val lvl = selectedSaveLevel
+                        saveMemoryTarget = null
+                        controller.saveMessageToMemory(
+                            level = lvl,
+                            title = msg.text.take(48),
+                            content = msg.text,
+                            personaId = msg.personaId,
+                        ) { feedback ->
+                            Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveMemoryTarget = null }) { Text("Cancel") }
+            },
         )
     }
 
@@ -256,7 +353,7 @@ private fun PersonaSummary(
                     StatusChip(persona.callsign, tone = ChipTone.PERSONA)
                 }
                 Text(
-                    text = "In-memory chat · saved to Room in P1-4a · Keys $savedKeyCount/3",
+                    text = "Local Room DB · Turso sync in P1-4b · Keys $savedKeyCount/3",
                     style = WaifuType.Caption,
                     color = WaifuPalette.TextSecondary,
                     maxLines = 1,
@@ -367,6 +464,7 @@ private fun ChatBubble(
     activePersona: WaifuPersona,
     showOpenControl: Boolean,
     onOpenControl: () -> Unit,
+    onSaveToMemory: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -380,10 +478,21 @@ private fun ChatBubble(
                     tint = GlassTint.GOLD,
                     contentPadding = PaddingValues(12.dp),
                 ) {
-                    message.imageUri?.let { rawUri ->
-                        UriThumbnail(Uri.parse(rawUri), modifier = Modifier.size(140.dp))
+                    message.imageUri?.let { rawPath ->
+                        val parsedUri = if (rawPath.startsWith("/")) Uri.fromFile(java.io.File(rawPath)) else Uri.parse(rawPath)
+                        UriThumbnail(parsedUri, modifier = Modifier.size(140.dp))
                     }
                     MarkdownText(markdown = message.text)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = onSaveToMemory, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                Icons.Rounded.BookmarkAdd,
+                                contentDescription = "Save to Memory",
+                                tint = WaifuPalette.TextSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -427,6 +536,17 @@ private fun ChatBubble(
                             color = WaifuPalette.TextSecondary.copy(alpha = 0.7f),
                             modifier = Modifier.weight(1f),
                         )
+                        IconButton(
+                            onClick = onSaveToMemory,
+                            modifier = Modifier.size(MinTouchTarget),
+                        ) {
+                            Icon(
+                                Icons.Rounded.BookmarkAdd,
+                                contentDescription = "Save to Memory",
+                                tint = WaifuPalette.TextSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 clipboard.setText(AnnotatedString(message.text))
@@ -547,8 +667,10 @@ private fun ChatInputBar(
     text: String,
     isSending: Boolean,
     hasAttachment: Boolean,
+    injectedMemoryCount: Int,
     onTextChange: (String) -> Unit,
     onPickImage: () -> Unit,
+    onOpenBrain: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -630,8 +752,27 @@ private fun ChatInputBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DisabledRibbonItem(Icons.Rounded.Mic, "Mic · P1-5")
-            DisabledRibbonItem(Icons.Rounded.Psychology, "Memory · P1-4a")
-            DisabledRibbonItem(Icons.Rounded.FactCheck, "Proposals · P1-4a")
+            Row(
+                modifier = Modifier
+                    .clickable(onClick = onOpenBrain)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Psychology,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "Memory ($injectedMemoryCount)",
+                    style = WaifuType.Caption,
+                    color = colors.primary,
+                    maxLines = 1,
+                )
+            }
+            DisabledRibbonItem(Icons.Rounded.FactCheck, "Proposals · P1-7")
             Spacer(Modifier.weight(1f))
         }
     }

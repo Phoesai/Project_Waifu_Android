@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,10 @@ import com.phoesai.waifuagent.data.ai.ChatMessage
 import com.phoesai.waifuagent.data.ai.ImageEncodeResult
 import com.phoesai.waifuagent.data.ai.ImageEncoder
 import com.phoesai.waifuagent.data.ai.MessageRole
+import com.phoesai.waifuagent.data.db.MemoryRecordEntity
+import com.phoesai.waifuagent.data.memory.DbResult
+import com.phoesai.waifuagent.data.memory.MemoryExtractor
+import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.domain.DelegationSuggestion
@@ -56,18 +61,21 @@ enum class QuickAction(val label: String, val prompt: String) {
 }
 
 /**
- * In-memory conversation state holder for P1-3 (kept above tab composition inside [WaifuApp]
- * so switching tabs preserves messages; Room persistence arrives in P1-4a).
+ * Conversation state holder wired to local Room SQLite via [WaifuRepository].
  */
 @Stable
 class ChatController(
     private val appContext: Context,
     secretStore: SecretStore,
+    private val repository: WaifuRepository,
     private val scope: CoroutineScope,
+    initialSettings: AppSettings,
 ) {
     private val router = AiRouter(secretStore)
     private var activeJob: Job? = null
     private var statusResetJob: Job? = null
+    private var conversationId: String = WaifuRepository.DEFAULT_CONVERSATION_ID
+    private var activeRequestId: Long = 0L
 
     val messages = mutableStateListOf<ChatMessage>()
     var inputText by mutableStateOf("")
@@ -82,6 +90,83 @@ class ChatController(
         private set
     var lastErrorMissingKeys by mutableStateOf(false)
         private set
+    var injectedMemoryCount by mutableIntStateOf(0)
+        private set
+    var lastAutoSavedMemory by mutableStateOf<MemoryRecordEntity?>(null)
+        private set
+    var dbErrorBanner by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        scope.launch {
+            when (val seed = repository.ensureSeeded(initialSettings)) {
+                is DbResult.Failure -> dbErrorBanner = seed.message
+                is DbResult.Success -> Unit
+            }
+            when (val conv = repository.getOrCreateDefaultConversation()) {
+                is DbResult.Failure -> dbErrorBanner = conv.message
+                is DbResult.Success -> {
+                    conversationId = conv.value.id
+                    when (val loaded = repository.loadMessages(conversationId)) {
+                        is DbResult.Failure -> dbErrorBanner = loaded.message
+                        is DbResult.Success -> {
+                            if (messages.isEmpty()) {
+                                messages.addAll(loaded.value)
+                            }
+                        }
+                    }
+                }
+            }
+            val slice = repository.buildContextSlice(1_800)
+            injectedMemoryCount = slice.injectedCount
+        }
+    }
+
+    fun dismissDbError() {
+        dbErrorBanner = null
+    }
+
+    fun dismissAutoSavedBanner() {
+        lastAutoSavedMemory = null
+    }
+
+    fun undoAutoSavedMemory() {
+        val item = lastAutoSavedMemory ?: return
+        lastAutoSavedMemory = null
+        scope.launch {
+            when (val res = repository.softDeleteMemory(item.id)) {
+                is DbResult.Failure -> dbErrorBanner = res.message
+                is DbResult.Success -> Unit
+            }
+        }
+    }
+
+    fun saveMessageToMemory(
+        level: Int,
+        title: String,
+        content: String,
+        personaId: String,
+        onDone: (String) -> Unit,
+    ) {
+        scope.launch {
+            when (
+                val res = repository.saveMemory(
+                    level = level,
+                    title = title,
+                    content = content,
+                    tags = listOf("chat"),
+                    importance = 6,
+                    sourcePersona = personaId,
+                )
+            ) {
+                is DbResult.Failure -> {
+                    dbErrorBanner = res.message
+                    onDone(res.message)
+                }
+                is DbResult.Success -> onDone("Saved to L$level")
+            }
+        }
+    }
 
     fun setPreviewHudState(state: AICoreState) {
         if (!isSending && pendingDelegation == null) {
@@ -153,6 +238,7 @@ class ChatController(
     }
 
     fun stopActiveRequest() {
+        activeRequestId++
         activeJob?.cancel()
         activeJob = null
         statusResetJob?.cancel()
@@ -165,7 +251,14 @@ class ChatController(
         pendingDelegation = null
         lockedNote = null
         lastErrorMissingKeys = false
+        lastAutoSavedMemory = null
         messages.clear()
+        scope.launch {
+            when (val res = repository.softDeleteConversationMessages(conversationId)) {
+                is DbResult.Failure -> dbErrorBanner = res.message
+                is DbResult.Success -> Unit
+            }
+        }
     }
 
     private fun executeSend(
@@ -176,30 +269,61 @@ class ChatController(
     ) {
         statusResetJob?.cancel()
         lastErrorMissingKeys = false
+        val requestId = ++activeRequestId
         val historySnapshot = messages.toList()
         val displayPrompt = text.ifEmpty { "Please inspect this attached image." }
-        messages += ChatMessage(
-            role = MessageRole.USER,
-            personaId = persona.id,
-            text = displayPrompt,
-            imageUri = imageUri?.toString(),
-            imageMime = if (imageUri != null) "image/jpeg" else null,
-        )
 
         isSending = true
         hudState = AICoreState.THINKING
 
         activeJob = scope.launch {
             try {
+                // Persist downsampled attachment locally if present
+                val localImagePath: String? = if (imageUri != null) {
+                    val saved = repository.imageStore.persistFromUri(appContext.contentResolver, imageUri)
+                    saved.getOrElse { err ->
+                        dbErrorBanner = "Attachment copy failed: ${err.message}"
+                        null
+                    }
+                } else {
+                    null
+                }
+
+                val userMessage = ChatMessage(
+                    role = MessageRole.USER,
+                    personaId = persona.id,
+                    text = displayPrompt,
+                    imageUri = localImagePath ?: imageUri?.toString(),
+                    imageMime = if (imageUri != null) "image/jpeg" else null,
+                )
+                messages += userMessage
+                when (val saveRes = repository.saveMessage(conversationId, userMessage, localImagePath)) {
+                    is DbResult.Failure -> dbErrorBanner = saveRes.message
+                    is DbResult.Success -> Unit
+                }
+
+                // Zero-API-call local memory cue extraction
+                val extracted = MemoryExtractor.extract(displayPrompt)
+                if (extracted != null) {
+                    when (val exRes = repository.saveAutoExtractedMemory(extracted, persona.id)) {
+                        is DbResult.Failure -> dbErrorBanner = exRes.message
+                        is DbResult.Success -> if (exRes.value != null) {
+                            lastAutoSavedMemory = exRes.value
+                        }
+                    }
+                }
+
                 val encodedImage = if (imageUri != null) {
                     when (val encoded = ImageEncoder.encodeForGemini(appContext.contentResolver, imageUri)) {
                         is ImageEncodeResult.Success -> encoded.image
                         is ImageEncodeResult.Failure -> {
-                            messages += ChatMessage(
+                            val errMsg = ChatMessage(
                                 role = MessageRole.SYSTEM,
                                 personaId = persona.id,
                                 text = "Image error: ${encoded.message}",
                             )
+                            messages += errMsg
+                            repository.saveMessage(conversationId, errMsg)
                             hudState = AICoreState.ERROR
                             return@launch
                         }
@@ -208,21 +332,31 @@ class ChatController(
                     null
                 }
 
+                val memSlice = repository.buildContextSlice(1_800)
+                injectedMemoryCount = memSlice.injectedCount
+                val tasksSlice = repository.buildPendingTasksContext(5)
+
                 val result = router.send(
                     persona = persona,
                     settings = settings,
                     history = historySnapshot,
                     userText = displayPrompt,
                     attachedImage = encodedImage,
+                    memoryContext = memSlice.text,
+                    pendingTasksContext = tasksSlice,
                     onTryingProvider = { _, isFallback ->
-                        hudState = if (isFallback) AICoreState.EXECUTING else AICoreState.THINKING
+                        if (activeRequestId == requestId) {
+                            hudState = if (isFallback) AICoreState.EXECUTING else AICoreState.THINKING
+                        }
                     },
                 )
+
+                if (activeRequestId != requestId) return@launch
 
                 when (result) {
                     is AiResult.Success -> {
                         val notes = result.fallbackAttempts.map { "${it.provider.displayName}: ${it.detail}" }
-                        messages += ChatMessage(
+                        val assistantMsg = ChatMessage(
                             role = MessageRole.ASSISTANT,
                             personaId = persona.id,
                             text = result.text,
@@ -230,6 +364,11 @@ class ChatController(
                             modelUsed = result.model,
                             fallbackNotes = notes,
                         )
+                        messages += assistantMsg
+                        when (val saveRes = repository.saveMessage(conversationId, assistantMsg)) {
+                            is DbResult.Failure -> dbErrorBanner = saveRes.message
+                            is DbResult.Success -> Unit
+                        }
                         hudState = AICoreState.SUCCESS
                         scheduleIdleReset()
                     }
@@ -245,11 +384,13 @@ class ChatController(
                                 append(details)
                             }
                         }
-                        messages += ChatMessage(
+                        val errMsg = ChatMessage(
                             role = MessageRole.SYSTEM,
                             personaId = persona.id,
                             text = fullText,
                         )
+                        messages += errMsg
+                        repository.saveMessage(conversationId, errMsg)
                         hudState = AICoreState.ERROR
                     }
                 }
@@ -257,8 +398,10 @@ class ChatController(
                 hudState = AICoreState.IDLE
                 throw e
             } finally {
-                isSending = false
-                activeJob = null
+                if (activeRequestId == requestId) {
+                    isSending = false
+                    activeJob = null
+                }
             }
         }
     }
