@@ -11,6 +11,7 @@ import com.phoesai.waifuagent.data.memory.ImageStore
 import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
+import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.ui.navigation.WaifuApp
 
 /** Entry point: opens the 5-tab shell. Insets are handled inside [WaifuApp]. */
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
         val database = WaifuDatabase.getInstance(applicationContext)
         val imageStore = ImageStore(applicationContext)
         val waifuRepository = WaifuRepository(database, imageStore)
-        setContent { WaifuApp(settingsRepository, secretStore, waifuRepository) }
+        val tursoSync = TursoSyncRepository(applicationContext, database, secretStore)
+        setContent { WaifuApp(settingsRepository, secretStore, waifuRepository, tursoSync) }
     }
 }

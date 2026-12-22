@@ -28,6 +28,7 @@ import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
+import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
 import com.phoesai.waifuagent.ui.screens.ChatController
@@ -45,9 +46,11 @@ fun WaifuApp(
     settingsRepository: AppSettingsRepository,
     secretStore: SecretStore,
     repository: WaifuRepository,
+    tursoSync: TursoSyncRepository,
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val secretStatuses by secretStore.statuses.collectAsStateWithLifecycle()
+    val pendingSyncCount by repository.observePendingSyncCount().collectAsStateWithLifecycle(initialValue = 0)
     var tab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     val tabStates = rememberSaveableStateHolder()
     val persona = WaifuPersona.fromId(settings.activePersonaId)
@@ -96,15 +99,23 @@ fun WaifuApp(
                                 onOpenBrain = { tab = AppTab.BRAIN },
                             )
                             AppTab.ASSISTANT -> AssistantScreen(repository = repository)
-                            AppTab.BRAIN -> BrainScreen(repository = repository, activePersona = persona)
+                            AppTab.BRAIN -> BrainScreen(
+                                repository = repository,
+                                tursoSync = tursoSync,
+                                activePersona = persona,
+                                onSyncCompleted = { chatController.reloadMessages() },
+                            )
                             AppTab.TOOLS -> ToolsScreen()
                             AppTab.CONTROL -> ControlScreen(
                                 settings = settings,
                                 persona = persona,
                                 secretStore = secretStore,
                                 secretStatuses = secretStatuses,
+                                tursoSync = tursoSync,
+                                pendingSyncCount = pendingSyncCount,
                                 onPersonaSelected = selectPersona,
                                 onSettingsChange = updateSettings,
+                                onSyncCompleted = { chatController.reloadMessages() },
                             )
                         }
                     }

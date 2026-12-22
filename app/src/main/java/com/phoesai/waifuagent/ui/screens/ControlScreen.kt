@@ -2,6 +2,8 @@ package com.phoesai.waifuagent.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,17 +41,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretResult
 import com.phoesai.waifuagent.data.security.SecretStatus
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.VoiceLanguage
+import com.phoesai.waifuagent.data.sync.SyncPhase
+import com.phoesai.waifuagent.data.sync.SyncUiState
+import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.ui.navigation.PersonaSwitcher
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
 import com.phoesai.waifuagent.ui.theme.GlassTint
+import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.ScreenColumn
 import com.phoesai.waifuagent.ui.theme.SectionTitle
 import com.phoesai.waifuagent.ui.theme.StatusChip
@@ -64,12 +71,18 @@ fun ControlScreen(
     persona: WaifuPersona,
     secretStore: SecretStore,
     secretStatuses: Map<SecretId, SecretStatus>,
+    tursoSync: TursoSyncRepository,
+    pendingSyncCount: Int,
     onPersonaSelected: (WaifuPersona) -> Unit,
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
+    onSyncCompleted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var actionError by remember { mutableStateOf<String?>(null) }
+    val syncState by tursoSync.state.collectAsStateWithLifecycle()
+    val tursoConfigured = secretStatuses[SecretId.TURSO_DB_URL] is SecretStatus.Saved &&
+        secretStatuses[SecretId.TURSO_AUTH_TOKEN] is SecretStatus.Saved
 
     Column(modifier) {
         // Outside the scrolling part, so an error is visible no matter which field caused it.
@@ -96,22 +109,153 @@ fun ControlScreen(
             }
 
             SectionTitle("TURSO SYNC")
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text(
-                    text = "Stored for later. Nothing syncs until P1-4b.",
-                    style = WaifuType.Caption,
-                    color = WaifuPalette.TextSecondary,
-                )
-                listOf(SecretId.TURSO_DB_URL, SecretId.TURSO_AUTH_TOKEN).forEach { id ->
-                    SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
-                }
-            }
+            TursoSyncSection(
+                secretStatuses = secretStatuses,
+                secretStore = secretStore,
+                tursoConfigured = tursoConfigured,
+                pendingSyncCount = pendingSyncCount,
+                syncState = syncState,
+                onError = { actionError = it },
+                onTest = { scope.launch { tursoSync.testConnection() } },
+                onSyncNow = {
+                    scope.launch {
+                        tursoSync.syncNow(fullPull = false)
+                        onSyncCompleted()
+                    }
+                },
+                onFullPull = {
+                    scope.launch {
+                        tursoSync.syncNow(fullPull = true)
+                        onSyncCompleted()
+                    }
+                },
+            )
 
             SectionTitle("PERSONA & VOICE")
             PersonaAndVoice(settings, persona, onPersonaSelected, onSettingsChange)
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
             HyperOsChecklist()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TursoSyncSection(
+    secretStatuses: Map<SecretId, SecretStatus>,
+    secretStore: SecretStore,
+    tursoConfigured: Boolean,
+    pendingSyncCount: Int,
+    syncState: SyncUiState,
+    onError: (String?) -> Unit,
+    onTest: () -> Unit,
+    onSyncNow: () -> Unit,
+    onFullPull: () -> Unit,
+) {
+    val isBusy = syncState.phase == SyncPhase.SYNCING || syncState.phase == SyncPhase.TESTING
+    val statusLabel: String
+    val statusTone: ChipTone
+    when {
+        syncState.phase == SyncPhase.SYNCING -> {
+            statusLabel = "SYNCING"
+            statusTone = ChipTone.WARNING
+        }
+        syncState.phase == SyncPhase.TESTING -> {
+            statusLabel = "TESTING"
+            statusTone = ChipTone.WARNING
+        }
+        !tursoConfigured -> {
+            statusLabel = "NOT CONFIGURED"
+            statusTone = ChipTone.NEUTRAL
+        }
+        syncState.phase == SyncPhase.ERROR -> {
+            statusLabel = "ERROR"
+            statusTone = ChipTone.ERROR
+        }
+        syncState.lastSyncAt != null -> {
+            statusLabel = if (pendingSyncCount == 0) "SYNCED" else "READY"
+            statusTone = if (pendingSyncCount == 0) ChipTone.SUCCESS else ChipTone.PERSONA
+        }
+        else -> {
+            statusLabel = "READY"
+            statusTone = ChipTone.PERSONA
+        }
+    }
+
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            text = "HTTPS libSQL pipeline (/v2/pipeline). Local Room stays primary; credentials are stored in " +
+                "Android Keystore. Level 0 safety invariants are never overwritten by remote sync.",
+            style = WaifuType.Caption,
+            color = WaifuPalette.TextSecondary,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StatusChip(statusLabel, tone = statusTone)
+            StatusChip(
+                text = "PENDING: $pendingSyncCount",
+                tone = if (pendingSyncCount > 0) ChipTone.WARNING else ChipTone.NEUTRAL,
+            )
+        }
+        if (syncState.lastSyncAt != null) {
+            Text(
+                text = "Last sync: ${syncState.lastSyncAt}",
+                style = WaifuType.Caption,
+                color = WaifuPalette.TextSecondary,
+            )
+        }
+        if (!syncState.lastSummary.isNullOrBlank()) {
+            Text(
+                text = syncState.lastSummary,
+                style = WaifuType.Body,
+                color = WaifuPalette.TextPrimary,
+            )
+        }
+        if (!syncState.lastTestResult.isNullOrBlank()) {
+            Text(
+                text = syncState.lastTestResult,
+                style = WaifuType.Caption,
+                color = WaifuPalette.Success,
+            )
+        }
+        if (!syncState.lastError.isNullOrBlank()) {
+            Text(
+                text = syncState.lastError,
+                style = WaifuType.Caption,
+                color = WaifuPalette.DangerText,
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Button(
+                onClick = onSyncNow,
+                enabled = tursoConfigured && !isBusy,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text(if (syncState.phase == SyncPhase.SYNCING) "Syncing…" else "Sync Now", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = onTest,
+                enabled = tursoConfigured && !isBusy,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text("Test Connection", maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = onFullPull,
+                enabled = tursoConfigured && !isBusy,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) {
+                Text("Full Pull", maxLines = 1, softWrap = false)
+            }
+        }
+        listOf(SecretId.TURSO_DB_URL, SecretId.TURSO_AUTH_TOKEN).forEach { id ->
+            SecretField(id, secretStatuses[id], secretStore, onError = onError)
         }
     }
 }

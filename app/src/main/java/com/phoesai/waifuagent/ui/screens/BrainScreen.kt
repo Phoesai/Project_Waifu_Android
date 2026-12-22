@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +46,8 @@ import com.phoesai.waifuagent.data.db.KnowledgeObjectEntity
 import com.phoesai.waifuagent.data.db.MemoryRecordEntity
 import com.phoesai.waifuagent.data.memory.DbResult
 import com.phoesai.waifuagent.data.memory.WaifuRepository
+import com.phoesai.waifuagent.data.sync.SyncPhase
+import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
@@ -95,7 +98,9 @@ private fun parseTagsJson(raw: String?): List<String> {
 @Composable
 fun BrainScreen(
     repository: WaifuRepository,
+    tursoSync: TursoSyncRepository,
     activePersona: WaifuPersona,
+    onSyncCompleted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -117,6 +122,9 @@ fun BrainScreen(
 
     val pendingSyncCount by repository.observePendingSyncCount()
         .collectAsStateWithLifecycle(initialValue = 0)
+    val syncState by tursoSync.state.collectAsStateWithLifecycle()
+    val isSyncing = syncState.phase == SyncPhase.SYNCING || syncState.phase == SyncPhase.TESTING
+
     val memories by remember(levelFilter, searchQuery) {
         repository.observeMemories(levelFilter, searchQuery)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -133,8 +141,8 @@ fun BrainScreen(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Honest summary card
-        GlassPanel(contentPadding = PaddingValues(12.dp)) {
+        // Honest summary card with Turso sync trigger
+        GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -143,12 +151,40 @@ fun BrainScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Memory Vault", style = WaifuType.CardTitle)
                     Text(
-                        text = "Offline-first Room SQLite · Turso sync in P1-4b",
+                        text = "Offline-first Room SQLite · Turso libSQL sync",
                         style = WaifuType.Caption,
                         color = WaifuPalette.TextSecondary,
                     )
                 }
-                StatusChip("PENDING: $pendingSyncCount", tone = ChipTone.WARNING)
+                StatusChip(
+                    text = if (isSyncing) "SYNCING" else "PENDING: $pendingSyncCount",
+                    tone = if (pendingSyncCount > 0 || isSyncing) ChipTone.WARNING else ChipTone.NEUTRAL,
+                )
+                IconButton(
+                    modifier = Modifier.size(MinTouchTarget),
+                    enabled = !isSyncing,
+                    onClick = {
+                        scope.launch {
+                            tursoSync.syncNow(fullPull = false)
+                            onSyncCompleted()
+                        }
+                    },
+                ) {
+                    Icon(
+                        Icons.Rounded.Sync,
+                        contentDescription = "Sync with Turso",
+                        tint = if (isSyncing) WaifuPalette.Warning else colors.primary,
+                    )
+                }
+            }
+            if (!syncState.lastError.isNullOrBlank()) {
+                Text(syncState.lastError.orEmpty(), style = WaifuType.Caption, color = WaifuPalette.DangerText)
+            } else if (!syncState.lastSummary.isNullOrBlank()) {
+                Text(
+                    text = syncState.lastSummary.orEmpty(),
+                    style = WaifuType.Caption,
+                    color = WaifuPalette.TextSecondary,
+                )
             }
         }
 
