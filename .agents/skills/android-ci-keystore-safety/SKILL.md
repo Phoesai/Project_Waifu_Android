@@ -17,7 +17,7 @@ Developer PC has 8 GB RAM and no Android Studio/Emulator. Cloud CI + real Xiaomi
 
 ## 2. Keystore & Secret Storage Rules
 - Store BYOK secrets (`gemini_api_key`, `groq_api_key`, `openrouter_api_key`, `turso_db_url`, `turso_auth_token`) using **Android Keystore (`AndroidKeyStore`, `AES/GCM/NoPadding`, 256-bit key)** with Base64 `IV + ciphertext` in `MODE_PRIVATE` `SharedPreferences`.
-- Set `android:allowBackup="false"` in `AndroidManifest.xml` when Keystore-encrypted prefs are introduced so ciphertext is never restored without its hardware-bound key.
+- Set `android:allowBackup="false"` (Android 11 and lower) **and** `android:dataExtractionRules="@xml/data_extraction_rules"` (Android 12+) in `AndroidManifest.xml`, excluding `waifu_secure_store.xml` (`domain="sharedpref"`) from both `<cloud-backup>` and `<device-transfer>` so Keystore-bound ciphertext is not copied to another device without its hardware-bound key.
 - **Fail Closed:** Zero hardcoded fallback keys, zero plaintext fallbacks, zero secret values in `Log.*`, comments, tests, or git commits. Surface decryption/storage errors visibly in UI.
 
 ## 3. AI Routing, Sync & Permission Safety
