@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. The secure store is encrypted with a key that cannot leave this phone's Keystore,
+     so a copy on another phone could never be decrypted. Keep it out of both channels. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="waifu_secure_store.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="waifu_secure_store.xml" />
+    </device-transfer>
+</data-extraction-rules>

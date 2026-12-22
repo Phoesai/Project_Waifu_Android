@@ -1,0 +1,409 @@
+package com.phoesai.waifuagent.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.phoesai.waifuagent.data.security.SecretId
+import com.phoesai.waifuagent.data.security.SecretResult
+import com.phoesai.waifuagent.data.security.SecretStatus
+import com.phoesai.waifuagent.data.security.SecretStore
+import com.phoesai.waifuagent.data.settings.AppSettings
+import com.phoesai.waifuagent.data.settings.VoiceLanguage
+import com.phoesai.waifuagent.ui.navigation.PersonaSwitcher
+import com.phoesai.waifuagent.ui.theme.ChipTone
+import com.phoesai.waifuagent.ui.theme.ChoiceChip
+import com.phoesai.waifuagent.ui.theme.GlassPanel
+import com.phoesai.waifuagent.ui.theme.GlassTint
+import com.phoesai.waifuagent.ui.theme.ScreenColumn
+import com.phoesai.waifuagent.ui.theme.SectionTitle
+import com.phoesai.waifuagent.ui.theme.StatusChip
+import com.phoesai.waifuagent.ui.theme.WaifuPalette
+import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.WaifuType
+import kotlinx.coroutines.launch
+
+@Composable
+fun ControlScreen(
+    settings: AppSettings,
+    persona: WaifuPersona,
+    secretStore: SecretStore,
+    secretStatuses: Map<SecretId, SecretStatus>,
+    onPersonaSelected: (WaifuPersona) -> Unit,
+    onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var actionError by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier) {
+        // Outside the scrolling part, so an error is visible no matter which field caused it.
+        SecretErrorBanner(
+            actionError = actionError,
+            statuses = secretStatuses,
+            onCheckAgain = {
+                actionError = null
+                scope.launch { secretStore.refresh() }
+            },
+        )
+        ScreenColumn(Modifier.weight(1f)) {
+            SectionTitle("API KEYS (BYOK)")
+            GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(
+                    text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
+                        "readable. Keys are not tested against the provider until P1-3.",
+                    style = WaifuType.Caption,
+                    color = WaifuPalette.TextSecondary,
+                )
+                SecretId.AI_KEYS.forEach { id ->
+                    SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
+                }
+            }
+
+            SectionTitle("TURSO SYNC")
+            GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(
+                    text = "Stored for later. Nothing syncs until P1-4b.",
+                    style = WaifuType.Caption,
+                    color = WaifuPalette.TextSecondary,
+                )
+                listOf(SecretId.TURSO_DB_URL, SecretId.TURSO_AUTH_TOKEN).forEach { id ->
+                    SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
+                }
+            }
+
+            SectionTitle("PERSONA & VOICE")
+            PersonaAndVoice(settings, persona, onPersonaSelected, onSettingsChange)
+
+            SectionTitle("XIAOMI / HYPEROS CHECKLIST")
+            HyperOsChecklist()
+        }
+    }
+}
+
+/** Lists the failed action, if any, and every stored secret that could not be decrypted. */
+@Composable
+private fun SecretErrorBanner(
+    actionError: String?,
+    statuses: Map<SecretId, SecretStatus>,
+    onCheckAgain: () -> Unit,
+) {
+    val unreadable = statuses.entries
+        .mapNotNull { (id, status) -> (status as? SecretStatus.Error)?.let { id.label to it.message } }
+        .groupBy(keySelector = { it.second }, valueTransform = { it.first })
+    if (actionError == null && unreadable.isEmpty()) return
+
+    GlassPanel(
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        tint = GlassTint.CRIMSON,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = WaifuPalette.DangerText)
+            Text("Secure storage problem", style = WaifuType.CardTitle, color = WaifuPalette.DangerText)
+        }
+        if (actionError != null) Text(actionError, style = WaifuType.Body)
+        unreadable.forEach { (message, labels) ->
+            Text("${labels.joinToString()}: $message", style = WaifuType.Body)
+        }
+        TextButton(onClick = onCheckAgain) { Text("Check again") }
+    }
+}
+
+@Composable
+private fun SecretField(
+    id: SecretId,
+    status: SecretStatus?,
+    store: SecretStore,
+    onError: (String?) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    // Plain remember on purpose: rememberSaveable would write the secret into the saved-state Bundle.
+    var text by remember { mutableStateOf("") }
+    var revealed by remember { mutableStateOf<String?>(null) } // stored value while it is being shown
+    var visible by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val hasStoredValue = status is SecretStatus.Saved || status is SecretStatus.Error
+
+    fun reset() {
+        text = ""
+        revealed = null
+        visible = false
+        problem = null
+    }
+
+    fun change(action: suspend () -> SecretResult<Unit>) {
+        busy = true
+        scope.launch {
+            when (val result = action()) {
+                is SecretResult.Success -> {
+                    reset()
+                    onError(null)
+                }
+                is SecretResult.Failure -> onError("${id.label}: ${result.message}")
+            }
+            busy = false
+        }
+    }
+
+    fun save() {
+        val value = text.trim()
+        problem = secretProblem(id, value)
+        if (problem == null) change { store.save(id, value) }
+    }
+
+    fun toggleVisibility() {
+        when {
+            visible -> {
+                if (text == revealed) text = "" // drop the decrypted copy as soon as it is hidden
+                revealed = null
+                visible = false
+            }
+            text.isEmpty() && status is SecretStatus.Saved -> scope.launch {
+                when (val result = store.read(id)) {
+                    is SecretResult.Success -> {
+                        revealed = result.value
+                        text = result.value.orEmpty()
+                        visible = true
+                    }
+                    is SecretResult.Failure -> onError("${id.label}: ${result.message}")
+                }
+            }
+            else -> visible = true
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(id.label, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
+            SecretStatusChip(status)
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = {
+                text = it
+                if (problem != null) problem = secretProblem(id, it.trim()) // only nag after a failed save
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+            singleLine = true,
+            textStyle = WaifuType.Body,
+            label = { Text(id.storageKey) },
+            placeholder = {
+                Text(if (hasStoredValue) "Paste a new value to replace it" else "Paste it here", style = WaifuType.Body)
+            },
+            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Password, // keeps keyboards from learning or suggesting it
+                imeAction = ImeAction.Done,
+            ),
+            isError = problem != null,
+            supportingText = problem?.let { { Text(it) } },
+            trailingIcon = {
+                IconButton(onClick = ::toggleVisibility) {
+                    Icon(
+                        imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (visible) "Hide ${id.label}" else "Show ${id.label}",
+                    )
+                }
+            },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = ::save, enabled = !busy && text.isNotBlank() && text != revealed) { Text("Save") }
+            OutlinedButton(
+                onClick = { if (hasStoredValue) confirmClear = true else reset() },
+                enabled = !busy && (hasStoredValue || text.isNotEmpty()),
+            ) { Text("Clear") }
+        }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear ${id.label}?") },
+            text = { Text("The saved value is deleted from this phone and can't be recovered.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        change { store.clear(id) }
+                    },
+                ) { Text("Clear", color = WaifuPalette.DangerText) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SecretStatusChip(status: SecretStatus?) {
+    when (status) {
+        null -> StatusChip("CHECKING")
+        SecretStatus.NotSet -> StatusChip("NOT SET")
+        SecretStatus.Saved -> StatusChip("SAVED", tone = ChipTone.SUCCESS)
+        is SecretStatus.Error -> StatusChip("ERROR", tone = ChipTone.ERROR)
+    }
+}
+
+/** What is wrong with [value], in words the user can act on, or null if it can be saved. */
+internal fun secretProblem(id: SecretId, value: String): String? {
+    if (value.any { it.isWhitespace() }) return "Remove the space or line break inside this value"
+    if (id != SecretId.TURSO_DB_URL) return null
+    val scheme = listOf("libsql://", "https://").firstOrNull { value.startsWith(it, ignoreCase = true) }
+        ?: return "Start the URL with libsql:// or https://"
+    val host = value.drop(scheme.length).takeWhile { it != '/' && it != '?' && it != '#' }
+    return if (host.isEmpty()) "Add the database address after $scheme" else null
+}
+
+@Composable
+private fun PersonaAndVoice(
+    settings: AppSettings,
+    persona: WaifuPersona,
+    onPersonaSelected: (WaifuPersona) -> Unit,
+    onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column {
+            Text("Active persona", style = WaifuType.CardTitle)
+            PersonaSwitcher(persona, onPersonaSelected)
+        }
+        SettingSwitch(
+            title = "Persona Lock",
+            caption = "The assistant will never switch persona on its own. You still can.",
+            checked = settings.personaLocked,
+            onCheckedChange = { locked -> onSettingsChange { it.copy(personaLocked = locked) } },
+        )
+        Column {
+            Text("Voice language", style = WaifuType.CardTitle)
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VoiceLanguage.entries.forEach { language ->
+                    ChoiceChip(
+                        label = language.tag,
+                        selected = language == settings.voiceLanguage,
+                        onClick = { onSettingsChange { it.copy(voiceLanguage = language) } },
+                    )
+                }
+            }
+        }
+        SettingSwitch(
+            title = "Auto-speak",
+            caption = "Read replies aloud. Saved now, used once voice arrives (P1-5 to P1-7).",
+            checked = settings.autoSpeak,
+            onCheckedChange = { on -> onSettingsChange { it.copy(autoSpeak = on) } },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Time zone", style = WaifuType.CardTitle)
+                Text("Read-only for now", style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
+            }
+            StatusChip(settings.timezone)
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitch(title: String, caption: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = WaifuType.CardTitle)
+            Text(caption, style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
+        }
+        Switch(checked = checked, onCheckedChange = null) // the whole row is the switch
+    }
+}
+
+private class ChecklistItem(val title: String, val steps: String, val why: String)
+
+private val HyperOsItems = listOf(
+    ChecklistItem(
+        title = "Autostart",
+        steps = "App info > Autostart > on",
+        why = "Lets reminders come back after a restart.",
+    ),
+    ChecklistItem(
+        title = "Battery Saver: No restrictions",
+        steps = "App info > Battery saver > No restrictions",
+        why = "Stops HyperOS from freezing the app in the background.",
+    ),
+    ChecklistItem(
+        title = "Recent Apps Lock",
+        steps = "Recent apps > long-press this app's card > lock icon",
+        why = "Keeps the app running when you clear recent apps.",
+    ),
+    ChecklistItem(
+        title = "Allow restricted settings",
+        steps = "App info > top-right menu > Allow restricted settings",
+        why = "Android 13+ blocks Accessibility for apps installed from an APK. The menu item only shows up " +
+            "after Android has blocked it once.",
+    ),
+)
+
+@Composable
+private fun HyperOsChecklist() {
+    Text(
+        text = "For later tasks (P1-5 to P1-7). The app cannot read these settings, so it shows no status for " +
+            "them. Menu names differ between HyperOS versions.",
+        style = WaifuType.Caption,
+        color = WaifuPalette.TextSecondary,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+    HyperOsItems.forEach { item ->
+        GlassPanel(tint = GlassTint.STEEL, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(item.title, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
+                StatusChip("MANUAL")
+            }
+            Text(item.steps, style = WaifuType.Body)
+            Text(item.why, style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
+        }
+    }
+}

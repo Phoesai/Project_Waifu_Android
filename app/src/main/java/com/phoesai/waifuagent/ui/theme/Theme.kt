@@ -1,49 +1,170 @@
 package com.phoesai.waifuagent.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-// Cyberpunk palette (spec: bg #050b14, cyan #06b6d4, cyan-bright #00f0ff)
-private val CyberBackground = Color(0xFF050B14)
-private val CyberSurface = Color(0xFF071322)
-private val CyberCyan = Color(0xFF06B6D4)
-private val CyberCyanBright = Color(0xFF00F0FF)
-private val CyberTextLight = Color(0xFFCEFAFE)
+private const val PERSONA_FADE_MS = 450
 
-private val DarkColorScheme = darkColorScheme(
-    background = CyberBackground,
-    surface = CyberSurface,
-    primary = CyberCyan,
-    onPrimary = Color.Black,
-    onBackground = CyberTextLight,
-    onSurface = CyberTextLight,
-    tertiary = CyberCyanBright
-)
+/** Dark glass gradients from the spec, plus the accent their translucent border is drawn in. */
+enum class GlassTint(val top: Color, val bottom: Color, val border: Color) {
+    CYAN(Color(0xFF061A2A), Color(0xFF020E18), Color(0xFF00D3F2)),
+    GOLD(Color(0xFF261C06), Color(0xFF120D02), Color(0xFFE5B842)),
+    CRIMSON(Color(0xFF260812), Color(0xFF140309), Color(0xFFFF637E)),
+    STEEL(Color(0xFF141A24), Color(0xFF0A0E14), Color(0xFFCBD5E1)),
+}
 
-private val LightColorScheme = lightColorScheme(
-    background = CyberBackground,
-    surface = CyberSurface,
-    primary = CyberCyan,
-    onPrimary = Color.Black,
-    onBackground = CyberTextLight,
-    onSurface = CyberTextLight
-)
+object GlassTokens {
+    val Radius = 18.dp
+    val BorderWidth = 1.dp
+    val Shape = RoundedCornerShape(Radius)
+    const val BORDER_ALPHA = 0.28f
+}
 
-/**
- * Forces a dark cyberpunk theme (default) for the P1-1 starter screen.
- * Per-persona theming (alice / zero_two / mikasa) is deferred to later tasks.
- */
-@Composable
-fun ProjectWaifuTheme(
-    darkTheme: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
+/** Colours that stay the same for every persona. */
+object WaifuPalette {
+    val TextPrimary = Color(0xFFE8F1FA)
+    val TextSecondary = Color(0xFFA8B8CA)
+    val Success = Color(0xFF10B981)
+    val Warning = Color(0xFFFBBF24)
+    val Danger = Color(0xFFEF4444)
+    val DangerText = Color(0xFFFCA5A5)
+}
+
+object WaifuType {
+    val ScreenTitle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+    val CardTitle = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+    val Body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
+    val Caption = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val HudLabel = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.8.sp,
+    )
+
+    /** Extra line height, untrimmed, so stacked Myanmar marks (ေ ျ ြ ု ူ) are never clipped. */
+    val Burmese = TextStyle(
+        fontSize = 17.sp,
+        lineHeight = 32.sp,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 }
+
+/**
+ * Persona palette, animated on persona change. Every property has its own backing [State], so
+ * a fade only invalidates the scopes that read it (ideally while drawing), not the whole tree.
+ */
+@Stable
+class WaifuColors internal constructor(
+    primary: State<Color>,
+    secondary: State<Color>,
+    glow: State<Color>,
+    background: State<Color>,
+    surface: State<Color>,
+    chipBg: State<Color>,
+    chipText: State<Color>,
+    chipBorder: State<Color>,
+    private val personaGlassTop: State<Color>,
+    private val personaGlassBottom: State<Color>,
+) {
+    val primary by primary
+    val secondary by secondary
+    val glow by glow
+    val background by background
+    val surface by surface
+    val chipBg by chipBg
+    val chipText by chipText
+    val chipBorder by chipBorder
+
+    /** Glass colours for a fixed [tint], or the active persona's own glass when it is null. */
+    fun glassTop(tint: GlassTint?): Color = tint?.top ?: personaGlassTop.value
+    fun glassBottom(tint: GlassTint?): Color = tint?.bottom ?: personaGlassBottom.value
+    fun glassBorder(tint: GlassTint?): Color = (tint?.border ?: chipBorder).copy(alpha = GlassTokens.BORDER_ALPHA)
+}
+
+val LocalWaifuColors = staticCompositionLocalOf<WaifuColors> {
+    error("LocalWaifuColors is missing: wrap the content in ProjectWaifuTheme")
+}
+
+/** Dark cyberpunk theme for [persona]. Switching persona cross-fades [LocalWaifuColors]. */
+@Composable
+fun ProjectWaifuTheme(
+    persona: WaifuPersona,
+    content: @Composable () -> Unit,
+) {
+    val colors = rememberWaifuColors(persona)
+    // Material's scheme is a static local, so animating it would recompose everything on every
+    // frame of the fade. It switches at once; the visible surfaces fade through WaifuColors.
+    MaterialTheme(colorScheme = remember(persona) { persona.toColorScheme() }) {
+        CompositionLocalProvider(
+            LocalWaifuColors provides colors,
+            LocalContentColor provides WaifuPalette.TextPrimary,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun rememberWaifuColors(persona: WaifuPersona): WaifuColors {
+    val primary = fadeTo(persona.primaryAccent, "primary")
+    val secondary = fadeTo(persona.secondaryAccent, "secondary")
+    val glow = fadeTo(persona.glow, "glow")
+    val background = fadeTo(persona.bg, "background")
+    val surface = fadeTo(persona.surface, "surface")
+    val chipBg = fadeTo(persona.chipBg, "chipBg")
+    val chipText = fadeTo(persona.chipText, "chipText")
+    val chipBorder = fadeTo(persona.chipBorder, "chipBorder")
+    val glassTop = fadeTo(persona.glass.top, "glassTop")
+    val glassBottom = fadeTo(persona.glass.bottom, "glassBottom")
+    return remember(
+        primary, secondary, glow, background, surface, chipBg, chipText, chipBorder, glassTop, glassBottom,
+    ) {
+        WaifuColors(primary, secondary, glow, background, surface, chipBg, chipText, chipBorder, glassTop, glassBottom)
+    }
+}
+
+@Composable
+private fun fadeTo(target: Color, label: String): State<Color> =
+    animateColorAsState(targetValue = target, animationSpec = tween(PERSONA_FADE_MS), label = label)
+
+private fun WaifuPersona.toColorScheme(): ColorScheme = darkColorScheme(
+    primary = primaryAccent,
+    onPrimary = bg,
+    primaryContainer = chipBg,
+    onPrimaryContainer = chipText,
+    secondary = secondaryAccent,
+    onSecondary = bg,
+    tertiary = glow,
+    onTertiary = bg,
+    background = bg,
+    onBackground = WaifuPalette.TextPrimary,
+    surface = surface,
+    onSurface = WaifuPalette.TextPrimary,
+    surfaceVariant = chipBg,
+    onSurfaceVariant = WaifuPalette.TextSecondary,
+    surfaceContainerHigh = surface, // dialogs
+    surfaceContainerHighest = chipBg, // switch track when off
+    outline = WaifuPalette.TextSecondary.copy(alpha = 0.6f),
+    error = WaifuPalette.DangerText,
+    onError = bg,
+)
