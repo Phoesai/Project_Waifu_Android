@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,9 +52,11 @@ import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
 import com.phoesai.waifuagent.ui.theme.GlassTint
 import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
+import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.StatusChip
 import com.phoesai.waifuagent.ui.theme.WaifuPalette
 import com.phoesai.waifuagent.ui.theme.WaifuType
+import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
 import kotlinx.coroutines.launch
 
 private val TaskStatuses = listOf(
@@ -125,7 +128,7 @@ fun AssistantScreen(
                     placeholder = {
                         Text("Quick-add task (EN or မြန်မာ)…", style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
                     },
-                    textStyle = WaifuType.Body,
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(newTaskTitle),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.chipBorder,
                         unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
@@ -134,6 +137,7 @@ fun AssistantScreen(
                     ),
                 )
                 IconButton(
+                    modifier = Modifier.size(MinTouchTarget),
                     enabled = newTaskTitle.isNotBlank(),
                     onClick = {
                         val title = newTaskTitle
@@ -232,10 +236,11 @@ fun AssistantScreen(
     }
 
     deletingTask?.let { task ->
+        val promptText = "Soft-deletes \"${task.title}\" and its subtasks from local Room DB."
         AlertDialog(
             onDismissRequest = { deletingTask = null },
             title = { Text("Delete task?") },
-            text = { Text("Soft-deletes \"${task.title}\" from local Room DB.") },
+            text = { Text(promptText, style = WaifuType.Body.withBurmeseLineHeight(promptText)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -270,13 +275,14 @@ private fun TaskCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = MinTouchTarget)
                 .clickable(onClick = onToggleExpand),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(8.dp).background(statusColor, CircleShape))
             Column(Modifier.weight(1f)) {
-                Text(task.title, style = WaifuType.CardTitle)
+                Text(task.title, style = WaifuType.CardTitle.withBurmeseLineHeight(task.title))
                 Text(
                     text = "${task.status} · ${task.priority}${if (subtasks.isNotEmpty()) " · ${subtasks.count { it.completed }}/${subtasks.size} subtasks" else ""}",
                     style = WaifuType.Caption,
@@ -317,7 +323,7 @@ private fun TaskCard(
                     )
                     Text(
                         text = sub.title,
-                        style = WaifuType.Body.copy(
+                        style = WaifuType.Body.withBurmeseLineHeight(sub.title).copy(
                             textDecoration = if (sub.completed) TextDecoration.LineThrough else TextDecoration.None,
                         ),
                         color = if (sub.completed) WaifuPalette.TextSecondary else WaifuPalette.TextPrimary,
@@ -326,16 +332,17 @@ private fun TaskCard(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = subInput,
                     onValueChange = { subInput = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     placeholder = { Text("Add subtask…", style = WaifuType.Caption, color = WaifuPalette.TextSecondary) },
-                    textStyle = WaifuType.Caption,
+                    textStyle = WaifuType.Caption.withBurmeseLineHeight(subInput),
                 )
                 IconButton(
+                    modifier = Modifier.size(MinTouchTarget),
                     enabled = subInput.isNotBlank(),
                     onClick = {
                         val txt = subInput
@@ -345,7 +352,7 @@ private fun TaskCard(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add subtask")
                 }
-                IconButton(onClick = onDeleteTask) {
+                IconButton(onClick = onDeleteTask, modifier = Modifier.size(MinTouchTarget)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete task", tint = WaifuPalette.DangerText)
                 }
             }

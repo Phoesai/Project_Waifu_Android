@@ -170,6 +170,15 @@ interface SubtaskDao {
     @Query("UPDATE subtasks SET deleted_at = :deletedAt, updated_at = :deletedAt, sync_state = 'PENDING' WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String)
 
+    @Query(
+        """
+        UPDATE subtasks
+        SET deleted_at = :deletedAt, updated_at = :deletedAt, sync_state = 'PENDING'
+        WHERE task_id = :taskId AND deleted_at IS NULL
+        """,
+    )
+    suspend fun softDeleteForTask(taskId: String, deletedAt: String)
+
     @Query("SELECT COUNT(*) FROM subtasks WHERE sync_state = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 }

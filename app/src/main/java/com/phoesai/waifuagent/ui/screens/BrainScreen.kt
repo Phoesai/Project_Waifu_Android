@@ -1,5 +1,6 @@
 package com.phoesai.waifuagent.ui.screens
 
+import android.util.Log
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -48,10 +50,12 @@ import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
 import com.phoesai.waifuagent.ui.theme.GlassTint
 import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
+import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.StatusChip
 import com.phoesai.waifuagent.ui.theme.WaifuPalette
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
+import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 
@@ -71,6 +75,22 @@ private val MemoryLevelNames = listOf(
     "Decision Memory",
     "Relationship Memory",
 )
+
+private fun parseTagsJson(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i).trim()
+                if (item.isNotEmpty()) add(item)
+            }
+        }
+    } catch (e: Exception) {
+        Log.w("BrainScreen", "Malformed tags JSON (${e.javaClass.simpleName})")
+        emptyList()
+    }
+}
 
 @Composable
 fun BrainScreen(
@@ -154,7 +174,7 @@ fun BrainScreen(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = WaifuPalette.TextSecondary) },
                 placeholder = { Text("Search English or မြန်မာ…", style = WaifuType.Caption, color = WaifuPalette.TextSecondary) },
-                textStyle = WaifuType.Body,
+                textStyle = WaifuType.Body.withBurmeseLineHeight(searchQuery),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = colors.chipBorder,
                     unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
@@ -163,6 +183,7 @@ fun BrainScreen(
                 ),
             )
             IconButton(
+                modifier = Modifier.size(MinTouchTarget),
                 onClick = {
                     when (section) {
                         BrainSection.MEMORIES -> {
@@ -272,14 +293,16 @@ fun BrainScreen(
             onSave = { level, title, content, tags, importance, personaId ->
                 showMemoryDialog = false
                 scope.launch {
+                    val trimmedContent = content.trim()
+                    val trimmedTitle = title.trim().ifEmpty { trimmedContent.take(48) }
                     val res = if (editingMemory == null) {
-                        repository.saveMemory(level, title, content, tags, importance, personaId)
+                        repository.saveMemory(level, trimmedTitle, trimmedContent, tags, importance, personaId)
                     } else {
                         repository.updateMemory(
                             editingMemory!!.copy(
                                 level = level,
-                                title = title,
-                                content = content,
+                                title = trimmedTitle,
+                                content = trimmedContent,
                                 tags = JSONArray(tags).toString(),
                                 importance = importance.coerceIn(1, 10),
                                 sourcePersona = personaId,
@@ -293,10 +316,11 @@ fun BrainScreen(
     }
 
     deletingMemory?.let { rec ->
+        val promptText = "Soft-deletes \"${rec.title}\" from local Room DB."
         AlertDialog(
             onDismissRequest = { deletingMemory = null },
             title = { Text("Delete memory?") },
-            text = { Text("Soft-deletes \"${rec.title}\" from local Room DB.") },
+            text = { Text(promptText, style = WaifuType.Body.withBurmeseLineHeight(promptText)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -324,9 +348,9 @@ fun BrainScreen(
                     } else {
                         repository.updateKnowledge(
                             editingKnowledge!!.copy(
-                                title = title,
-                                category = category,
-                                content = content,
+                                title = title.trim(),
+                                category = category.trim().ifEmpty { "general" },
+                                content = content.trim(),
                                 tags = JSONArray(tags).toString(),
                             ),
                         )
@@ -338,10 +362,11 @@ fun BrainScreen(
     }
 
     deletingKnowledge?.let { item ->
+        val promptText = "Soft-deletes \"${item.title}\"."
         AlertDialog(
             onDismissRequest = { deletingKnowledge = null },
             title = { Text("Delete knowledge item?") },
-            text = { Text("Soft-deletes \"${item.title}\".") },
+            text = { Text(promptText, style = WaifuType.Body.withBurmeseLineHeight(promptText)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -381,14 +406,22 @@ private fun MemoryCard(
     GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusChip("L${record.level}", tone = if (isL0) ChipTone.WARNING else ChipTone.PERSONA)
-            Text(record.title, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
+            Text(
+                text = record.title,
+                style = WaifuType.CardTitle.withBurmeseLineHeight(record.title),
+                modifier = Modifier.weight(1f),
+            )
             if (isL0) {
                 Icon(Icons.Rounded.Lock, contentDescription = "Read-only", tint = WaifuPalette.Warning, modifier = Modifier.size(16.dp))
                 StatusChip("READ-ONLY", tone = ChipTone.WARNING)
             }
         }
-        Text(record.content, style = WaifuType.Body, color = WaifuPalette.TextSecondary)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = record.content,
+            style = WaifuType.Body.withBurmeseLineHeight(record.content),
+            color = WaifuPalette.TextSecondary,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = "${MemoryLevelNames.getOrElse(record.level) { "Memory" }} · imp ${record.importance}/10 · ${record.sourcePersona}",
                 style = WaifuType.Caption,
@@ -396,10 +429,10 @@ private fun MemoryCard(
                 modifier = Modifier.weight(1f),
             )
             if (!isL0) {
-                IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(MinTouchTarget)) {
                     Icon(Icons.Rounded.Edit, contentDescription = "Edit memory", tint = WaifuPalette.TextSecondary, modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(MinTouchTarget)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memory", tint = WaifuPalette.DangerText, modifier = Modifier.size(18.dp))
                 }
             }
@@ -414,17 +447,25 @@ private fun KnowledgeCard(
     onDelete: () -> Unit,
 ) {
     GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             StatusChip(item.category.uppercase(), tone = ChipTone.PERSONA)
-            Text(item.title, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+            Text(
+                text = item.title,
+                style = WaifuType.CardTitle.withBurmeseLineHeight(item.title),
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            IconButton(onClick = onEdit, modifier = Modifier.size(MinTouchTarget)) {
                 Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = WaifuPalette.TextSecondary, modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(MinTouchTarget)) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = WaifuPalette.DangerText, modifier = Modifier.size(18.dp))
             }
         }
-        Text(item.content, style = WaifuType.Body, color = WaifuPalette.TextSecondary)
+        Text(
+            text = item.content,
+            style = WaifuType.Body.withBurmeseLineHeight(item.content),
+            color = WaifuPalette.TextSecondary,
+        )
     }
 }
 
@@ -433,10 +474,21 @@ private fun DecisionCard(item: DecisionLogEntity) {
     GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusChip(item.impactLevel, tone = ChipTone.WARNING)
-            Text(item.title, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
+            Text(
+                text = item.title,
+                style = WaifuType.CardTitle.withBurmeseLineHeight(item.title),
+                modifier = Modifier.weight(1f),
+            )
         }
-        Text("Decision: ${item.decision}", style = WaifuType.Body)
-        Text("Rationale: ${item.rationale}", style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
+        Text(
+            text = "Decision: ${item.decision}",
+            style = WaifuType.Body.withBurmeseLineHeight(item.decision),
+        )
+        Text(
+            text = "Rationale: ${item.rationale}",
+            style = WaifuType.Caption.withBurmeseLineHeight(item.rationale),
+            color = WaifuPalette.TextSecondary,
+        )
     }
 }
 
@@ -447,17 +499,20 @@ private fun MemoryEditorDialog(
     onDismiss: () -> Unit,
     onSave: (level: Int, title: String, content: String, tags: List<String>, importance: Int, personaId: String) -> Unit,
 ) {
-    var level by remember { mutableIntStateOf(initial?.level?.coerceIn(1, 7) ?: 3) }
-    var title by remember { mutableStateOf(initial?.title.orEmpty()) }
-    var content by remember { mutableStateOf(initial?.content.orEmpty()) }
-    var tagsText by remember { mutableStateOf("") }
-    var importance by remember { mutableIntStateOf(initial?.importance ?: 6) }
+    var level by remember(initial?.id) { mutableIntStateOf(initial?.level?.coerceIn(1, 7) ?: 3) }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var content by remember(initial?.id) { mutableStateOf(initial?.content.orEmpty()) }
+    var tagsText by remember(initial?.id) { mutableStateOf(parseTagsJson(initial?.tags).joinToString(", ")) }
+    var importance by remember(initial?.id) { mutableIntStateOf(initial?.importance ?: 6) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "New Memory (L1–L7)" else "Edit Memory") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -466,9 +521,26 @@ private fun MemoryEditorDialog(
                         ChoiceChip(label = "L$lvl", selected = level == lvl, onClick = { level = lvl })
                     }
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Content") }, maxLines = 4)
-                OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, label = { Text("Tags (comma-separated)") }, singleLine = true)
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(title),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("Content") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(content),
+                    maxLines = 4,
+                )
+                OutlinedTextField(
+                    value = tagsText,
+                    onValueChange = { tagsText = it },
+                    label = { Text("Tags (comma-separated)") },
+                    singleLine = true,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Importance: $importance", style = WaifuType.Caption)
                     TextButton(onClick = { if (importance > 1) importance-- }) { Text("-") }
@@ -495,20 +567,45 @@ private fun KnowledgeEditorDialog(
     onDismiss: () -> Unit,
     onSave: (title: String, category: String, content: String, tags: List<String>) -> Unit,
 ) {
-    var title by remember { mutableStateOf(initial?.title.orEmpty()) }
-    var category by remember { mutableStateOf(initial?.category ?: "general") }
-    var content by remember { mutableStateOf(initial?.content.orEmpty()) }
-    var tagsText by remember { mutableStateOf("") }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "general") }
+    var content by remember(initial?.id) { mutableStateOf(initial?.content.orEmpty()) }
+    var tagsText by remember(initial?.id) { mutableStateOf(parseTagsJson(initial?.tags).joinToString(", ")) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "New Knowledge" else "Edit Knowledge") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category") }, singleLine = true)
-                OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Content") }, maxLines = 4)
-                OutlinedTextField(value = tagsText, onValueChange = { tagsText = it }, label = { Text("Tags (comma-separated)") }, singleLine = true)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(title),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("Category") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("Content") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(content),
+                    maxLines = 4,
+                )
+                OutlinedTextField(
+                    value = tagsText,
+                    onValueChange = { tagsText = it },
+                    label = { Text("Tags (comma-separated)") },
+                    singleLine = true,
+                )
             }
         },
         confirmButton = {
@@ -539,12 +636,41 @@ private fun DecisionEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text("Log Decision") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(value = decision, onValueChange = { decision = it }, label = { Text("Decision") }, maxLines = 2)
-                OutlinedTextField(value = rationale, onValueChange = { rationale = it }, label = { Text("Rationale") }, maxLines = 3)
-                OutlinedTextField(value = alternatives, onValueChange = { alternatives = it }, label = { Text("Alternatives (comma-separated)") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(title),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = decision,
+                    onValueChange = { decision = it },
+                    label = { Text("Decision") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(decision),
+                    maxLines = 2,
+                )
+                OutlinedTextField(
+                    value = rationale,
+                    onValueChange = { rationale = it },
+                    label = { Text("Rationale") },
+                    textStyle = WaifuType.Body.withBurmeseLineHeight(rationale),
+                    maxLines = 3,
+                )
+                OutlinedTextField(
+                    value = alternatives,
+                    onValueChange = { alternatives = it },
+                    label = { Text("Alternatives (comma-separated)") },
+                    singleLine = true,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     listOf("LOW", "MEDIUM", "HIGH").forEach { lvl ->
                         ChoiceChip(label = lvl, selected = impact == lvl, onClick = { impact = lvl })
                     }

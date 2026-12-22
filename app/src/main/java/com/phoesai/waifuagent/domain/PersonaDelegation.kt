@@ -9,25 +9,32 @@ data class DelegationSuggestion(
 
 /**
  * Pure Kotlin persona delegation rules from docs/UNIFIED_WAIFU_SPEC.md §1.
+ * Uses ASCII word-boundary matching so ordinary words like "explain", "unicode", "decode",
+ * "audition", "briefly", or "apr" do not falsely trigger a specialist switch.
  * Returns null if no specialist switch is warranted or if the active persona already matches.
  */
 object PersonaDelegation {
-    private val codingKeywords = listOf(
-        "code", "coding", "github", "deploy", "debug", "bug", "kotlin", "typescript", "javascript",
-        "sql", "database", "room", "gradle", "stacktrace", "stack trace", "exception", "crash",
-        "compile", "refactor", "pull request", "pr ", "api endpoint", "regex", "algorithm",
+    private val codingPatterns = compileBoundaryPatterns(
+        "code", "codes", "coding", "github", "deploy", "deploying", "deployment",
+        "debug", "debugging", "bug", "bugs", "kotlin", "typescript", "javascript",
+        "sql", "database", "room", "gradle", "stacktrace", "stack trace", "exception",
+        "crash", "crashes", "compile", "compiling", "refactor", "refactoring",
+        "pull request", "pr", "api endpoint", "regex", "algorithm", "algorithms",
         "ci/cd", "workflow", "compose", "android studio",
     )
 
-    private val strategyKeywords = listOf(
-        "security audit", "audit", "planning", "plan", "roadmap", "executive summary",
-        "strategy", "strategic", "milestone", "deadline", "project hierarchy", "subtask",
-        "risk analysis", "decision log", "architecture review", "prioritize", "brief",
+    private val strategyPatterns = compileBoundaryPatterns(
+        "security audit", "audit", "audits", "planning", "plan", "plans",
+        "roadmap", "roadmaps", "executive summary", "strategy", "strategic",
+        "milestone", "milestones", "deadline", "deadlines", "project hierarchy",
+        "subtask", "subtasks", "risk analysis", "decision log", "architecture review",
+        "prioritize", "prioritise", "brief", "briefs",
     )
 
-    private val dailyKeywords = listOf(
-        "gmail", "email", "inbox", "calendar", "reminder", "alarm", "timer",
-        "daily coordination", "schedule", "screenshot", "what's on my screen", "read this image",
+    private val dailyPatterns = compileBoundaryPatterns(
+        "gmail", "email", "emails", "inbox", "calendar", "reminder", "reminders",
+        "alarm", "alarms", "timer", "timers", "daily coordination", "schedule",
+        "schedules", "screenshot", "screenshots", "what's on my screen", "read this image",
     )
 
     fun suggest(
@@ -35,22 +42,20 @@ object PersonaDelegation {
         hasImage: Boolean,
         activePersona: WaifuPersona,
     ): DelegationSuggestion? {
-        val normalized = prompt.lowercase()
-
         val suggested = when {
             hasImage -> DelegationSuggestion(
                 target = WaifuPersona.ALICE,
                 reason = "Image attached — Alice handles multimodal visual & daily tasks.",
             )
-            codingKeywords.any { normalized.contains(it) } -> DelegationSuggestion(
+            codingPatterns.any { it.containsMatchIn(prompt) } -> DelegationSuggestion(
                 target = WaifuPersona.ZERO_TWO,
                 reason = "Technical/coding topic — Zero Two specializes in code & debugging.",
             )
-            strategyKeywords.any { normalized.contains(it) } -> DelegationSuggestion(
+            strategyPatterns.any { it.containsMatchIn(prompt) } -> DelegationSuggestion(
                 target = WaifuPersona.MIKASA,
                 reason = "Planning/strategy topic — Mikasa handles roadmaps & structured briefs.",
             )
-            dailyKeywords.any { normalized.contains(it) } -> DelegationSuggestion(
+            dailyPatterns.any { it.containsMatchIn(prompt) } -> DelegationSuggestion(
                 target = WaifuPersona.ALICE,
                 reason = "Daily coordination topic — Alice manages reminders, email & schedules.",
             )
@@ -59,4 +64,10 @@ object PersonaDelegation {
 
         return if (suggested.target == activePersona) null else suggested
     }
+
+    private fun compileBoundaryPatterns(vararg terms: String): List<Regex> =
+        terms.map { term ->
+            val escaped = Regex.escape(term.trim())
+            Regex("(?<![A-Za-z0-9_])$escaped(?![A-Za-z0-9_])", RegexOption.IGNORE_CASE)
+        }
 }

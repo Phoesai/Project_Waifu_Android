@@ -1,6 +1,8 @@
 package com.phoesai.waifuagent.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +34,7 @@ import com.phoesai.waifuagent.ui.theme.WaifuType
  * Inline delegation card shown above the chat input when unlocked and a specialist persona fits.
  * Cancel is visually distinct and ALWAYS aborts without switching or sending.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DelegationCard(
     currentPersona: WaifuPersona,
@@ -65,29 +68,29 @@ fun DelegationCard(
             StatusChip(suggestion.target.callsign, tone = ChipTone.WARNING)
         }
         Text(suggestion.reason, style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Button(
                 onClick = onSwitchAndSend,
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) {
-                Text("Switch & Send")
+                Text("Switch & Send", maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = onKeepCurrentAndSend,
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) {
-                Text("Keep ${currentPersona.displayName}")
+                Text("Keep ${currentPersona.displayName}", maxLines = 1, softWrap = false)
             }
             TextButton(
                 onClick = onCancel,
                 colors = ButtonDefaults.textButtonColors(contentColor = WaifuPalette.DangerText),
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) {
-                Text("Cancel")
+                Text("Cancel", maxLines = 1, softWrap = false)
             }
         }
     }
