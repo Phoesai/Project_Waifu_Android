@@ -20,9 +20,10 @@ Synthesized from `Phoesai/Project_Waifu` (P1, commit `6a131c5`) and `Phoesai/Pro
 | **Voice Pitch / Rate** | `1.15` / `1.05` | `1.25` / `1.15` | `0.95` / `0.98` |
 | **Icon Fallback** | Sparkles | Code2 | ShieldAlert |
 | **Optional Edge-TTS / Fish Audio** | `my-MM-NilarNeural` / `en-US-AriaNeural` / Fish `a0113102b5ce454593e6e526d68a8508` | Fish `c2af7257be2045b8904bde5d9a419dcf` | Fish `081fa967894f456684ff22008a87fd43` |
-| **Permission Ceiling** | `P3_DATA_MUTATION` | `P4_CODE_EXEC` | `P3_DATA_MUTATION` |
+| **Permission Ceiling** | `P3_DATA_MUTATION` | `P4_EXTERNAL_ACTION` | `P3_DATA_MUTATION` |
 
 *Color/ID provenance: IDs, callsigns, prompts, and Zero Two `#f43f5e` Crimson/Pink come from P2; Zero Two `#140508`/`#22080f` dark backdrop, Alice gold accent `#e5b842`, and Mikasa `#cbd5e1` Steel palette come from P1.*
+*Permission naming: Zero Two's ceiling uses `P4_EXTERNAL_ACTION` (aligned with §4; unified from legacy P2 label `P4_CODE_EXEC`). Sync `PermissionCeiling` in `Persona.kt` when the next Kotlin task touches it.*
 
 ### System Prompts
 **Alice (`alice`):**
