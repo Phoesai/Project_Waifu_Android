@@ -1,0 +1,8 @@
+<resources>
+    <!-- App cyberpunk palette -->
+    <color name="cyber_bg">#050b14</color>
+    <color name="cyber_cyan">#06b6d4</color>
+
+    <!-- Adaptive launcher icon (orb on dark bg) -->
+    <color name="ic_launcher_background">#050b14</color>
+</resources>
