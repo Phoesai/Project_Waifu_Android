@@ -86,7 +86,7 @@ fun ControlScreen(
             GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text(
                     text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
-                        "readable. Keys are not tested against the provider until P1-3.",
+                        "readable. Used directly by Chat (Gemini → Groq → OpenRouter). No standalone ping button yet.",
                     style = WaifuType.Caption,
                     color = WaifuPalette.TextSecondary,
                 )
