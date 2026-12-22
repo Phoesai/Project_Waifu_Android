@@ -15,16 +15,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
+import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
 import com.phoesai.waifuagent.ui.screens.ControlScreen
 import com.phoesai.waifuagent.ui.screens.ToolsScreen
@@ -41,6 +45,12 @@ fun WaifuApp(settingsRepository: AppSettingsRepository, secretStore: SecretStore
     val tabStates = rememberSaveableStateHolder()
     val persona = WaifuPersona.fromId(settings.activePersonaId)
     val selectPersona = { next: WaifuPersona -> settingsRepository.update { it.copy(activePersonaId = next.id) } }
+
+    val appContext = LocalContext.current.applicationContext
+    val chatScope = rememberCoroutineScope()
+    val chatController = remember(appContext, secretStore) {
+        ChatController(appContext, secretStore, chatScope)
+    }
 
     LaunchedEffect(secretStore) { secretStore.refresh() }
     BackHandler(enabled = tab != AppTab.CHAT) { tab = AppTab.CHAT }
@@ -64,7 +74,14 @@ fun WaifuApp(settingsRepository: AppSettingsRepository, secretStore: SecretStore
                 ) {
                     tabStates.SaveableStateProvider(tab.name) {
                         when (tab) {
-                            AppTab.CHAT -> ChatScreen(persona)
+                            AppTab.CHAT -> ChatScreen(
+                                persona = persona,
+                                settings = settings,
+                                secretStatuses = secretStatuses,
+                                controller = chatController,
+                                onPersonaSelected = selectPersona,
+                                onOpenControl = { tab = AppTab.CONTROL },
+                            )
                             AppTab.ASSISTANT -> AssistantScreen()
                             AppTab.BRAIN -> BrainScreen()
                             AppTab.TOOLS -> ToolsScreen()

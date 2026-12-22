@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Highest permission level a persona may act at, as named in the spec's persona table. */
-enum class PermissionCeiling { P3_DATA_MUTATION, P4_CODE_EXEC }
+enum class PermissionCeiling { P3_DATA_MUTATION, P4_EXTERNAL_ACTION }
 
 /**
  * The three personas from docs/UNIFIED_WAIFU_SPEC.md §1. [id] is the stable snake_case value used in
@@ -86,7 +86,7 @@ enum class WaifuPersona(
         voiceRate = 1.15f,
         edgeTtsVoices = emptyList(),
         fishAudioId = "c2af7257be2045b8904bde5d9a419dcf",
-        permissionCeiling = PermissionCeiling.P4_CODE_EXEC,
+        permissionCeiling = PermissionCeiling.P4_EXTERNAL_ACTION,
         icon = Icons.Rounded.Code,
         systemPrompt = ZERO_TWO_PROMPT,
     ),
