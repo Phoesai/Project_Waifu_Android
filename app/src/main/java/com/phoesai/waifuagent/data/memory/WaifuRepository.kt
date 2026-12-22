@@ -1,0 +1,655 @@
+package com.phoesai.waifuagent.data.memory
+
+import android.util.Log
+import com.phoesai.waifuagent.data.ai.AiProvider
+import com.phoesai.waifuagent.data.ai.ChatMessage
+import com.phoesai.waifuagent.data.ai.MessageRole
+import com.phoesai.waifuagent.data.db.ConversationEntity
+import com.phoesai.waifuagent.data.db.DEFAULT_USER_ID
+import com.phoesai.waifuagent.data.db.DecisionLogEntity
+import com.phoesai.waifuagent.data.db.KnowledgeObjectEntity
+import com.phoesai.waifuagent.data.db.MasterProfileEntity
+import com.phoesai.waifuagent.data.db.MemoryRecordEntity
+import com.phoesai.waifuagent.data.db.MessageEntity
+import com.phoesai.waifuagent.data.db.SYNC_PENDING
+import com.phoesai.waifuagent.data.db.SubtaskEntity
+import com.phoesai.waifuagent.data.db.TaskEntity
+import com.phoesai.waifuagent.data.db.WaifuDatabase
+import com.phoesai.waifuagent.data.db.newUuid
+import com.phoesai.waifuagent.data.db.nowIsoUtc
+import com.phoesai.waifuagent.data.settings.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+sealed interface DbResult<out T> {
+    data class Success<T>(val value: T) : DbResult<T>
+    data class Failure(val message: String) : DbResult<Nothing>
+}
+
+data class ContextSlice(
+    val text: String,
+    val injectedCount: Int,
+)
+
+/**
+ * Offline-first facade over Room DAOs.
+ * All writes run on [Dispatchers.IO]. Level 0 invariants are strictly read-only outside initial seed.
+ */
+class WaifuRepository(
+    private val db: WaifuDatabase,
+    val imageStore: ImageStore,
+) {
+    private val memoryDao = db.memoryDao()
+    private val conversationDao = db.conversationDao()
+    private val messageDao = db.messageDao()
+    private val taskDao = db.taskDao()
+    private val subtaskDao = db.subtaskDao()
+    private val knowledgeDao = db.knowledgeDao()
+    private val decisionLogDao = db.decisionLogDao()
+    private val masterProfileDao = db.masterProfileDao()
+    private val syncStatsDao = db.syncStatsDao()
+
+    fun observePendingSyncCount(): Flow<Int> = syncStatsDao.observeTotalPendingSyncCount()
+
+    // --- Initialization / Seed ---
+
+    suspend fun ensureSeeded(initialSettings: AppSettings): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            if (memoryDao.countLevelZero() == 0) {
+                val now = nowIsoUtc()
+                val l0Defaults = listOf(
+                    MemoryRecordEntity(
+                        id = "l0-myanmar-unicode",
+                        level = 0,
+                        title = "Standard Myanmar Unicode Only",
+                        content = "Always use standard Myanmar Unicode for Burmese text. Never output Zawgyi.",
+                        tags = """["invariant","unicode","safety"]""",
+                        importance = 10,
+                        decayRate = 0.0,
+                        sourcePersona = "alice",
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                    MemoryRecordEntity(
+                        id = "l0-no-banking-automation",
+                        level = 0,
+                        title = "No Banking or Payment Automation",
+                        content = "Never automate clicks or reads inside banking, payment, or FLAG_SECURE apps.",
+                        tags = """["invariant","security","safety"]""",
+                        importance = 10,
+                        decayRate = 0.0,
+                        sourcePersona = "alice",
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                    MemoryRecordEntity(
+                        id = "l0-approval-gate-p4",
+                        level = 0,
+                        title = "Approval Gate for P4+ Actions",
+                        content = "Actions at P4+ require explicit Master confirmation. Cancel always aborts.",
+                        tags = """["invariant","approval","safety"]""",
+                        importance = 10,
+                        decayRate = 0.0,
+                        sourcePersona = "alice",
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                    MemoryRecordEntity(
+                        id = "l0-never-fabricate-success",
+                        level = 0,
+                        title = "Never Fabricate Success",
+                        content = "Report real errors, missing keys, and failed states honestly. Never simulate success.",
+                        tags = """["invariant","honesty","safety"]""",
+                        importance = 10,
+                        decayRate = 0.0,
+                        sourcePersona = "alice",
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                memoryDao.insertIgnore(l0Defaults)
+            }
+
+            if (masterProfileDao.getProfile() == null) {
+                masterProfileDao.upsert(
+                    MasterProfileEntity(
+                        activeCharacter = initialSettings.activePersonaId,
+                        voiceLanguage = initialSettings.voiceLanguage.tag,
+                        preferredLanguage = initialSettings.voiceLanguage.tag,
+                        autoSpeak = initialSettings.autoSpeak,
+                        timezone = initialSettings.timezone,
+                        updatedAt = nowIsoUtc(),
+                    ),
+                )
+            }
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to seed database (${e.javaClass.simpleName})")
+            DbResult.Failure("Database initialization error: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun syncMasterProfile(settings: AppSettings): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val existing = masterProfileDao.getProfile() ?: MasterProfileEntity()
+            masterProfileDao.upsert(
+                existing.copy(
+                    activeCharacter = settings.activePersonaId,
+                    voiceLanguage = settings.voiceLanguage.tag,
+                    preferredLanguage = settings.voiceLanguage.tag,
+                    autoSpeak = settings.autoSpeak,
+                    timezone = settings.timezone,
+                    updatedAt = nowIsoUtc(),
+                    syncState = SYNC_PENDING,
+                ),
+            )
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to sync master_profile (${e.javaClass.simpleName})")
+            DbResult.Failure("Profile sync error: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // --- Conversations & Messages ---
+
+    suspend fun getOrCreateDefaultConversation(): DbResult<ConversationEntity> = withContext(Dispatchers.IO) {
+        try {
+            val existing = conversationDao.getById(DEFAULT_CONVERSATION_ID)
+                ?: conversationDao.getLatestActive()
+            if (existing != null) {
+                DbResult.Success(existing)
+            } else {
+                val now = nowIsoUtc()
+                val created = ConversationEntity(
+                    id = DEFAULT_CONVERSATION_ID,
+                    userId = DEFAULT_USER_ID,
+                    agentId = "alice",
+                    title = "Master Shared Thread",
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                conversationDao.insert(created)
+                DbResult.Success(created)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load/create default conversation (${e.javaClass.simpleName})")
+            DbResult.Failure("Conversation load error: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    fun observeMessages(conversationId: String): Flow<List<ChatMessage>> =
+        messageDao.observeMessages(conversationId).map { rows -> rows.map { it.toChatMessage() } }
+
+    suspend fun loadMessages(conversationId: String): DbResult<List<ChatMessage>> = withContext(Dispatchers.IO) {
+        try {
+            DbResult.Success(messageDao.getActiveMessages(conversationId).map { it.toChatMessage() })
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load messages (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to load messages: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun saveMessage(
+        conversationId: String,
+        message: ChatMessage,
+        localImagePath: String? = null,
+    ): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val senderType = when (message.role) {
+                MessageRole.USER -> "user"
+                MessageRole.ASSISTANT -> "assistant"
+                MessageRole.SYSTEM -> "system"
+            }
+            val agentId = if (message.role == MessageRole.USER) DEFAULT_USER_ID else message.personaId
+            val meta = JSONObject().apply {
+                put("personaId", message.personaId)
+                message.providerUsed?.let { put("providerUsed", it.name) }
+                message.modelUsed?.let { put("modelUsed", it) }
+                if (message.fallbackNotes.isNotEmpty()) {
+                    put("fallbackNotes", JSONArray(message.fallbackNotes))
+                }
+                if (!localImagePath.isNullOrBlank()) {
+                    put("localImagePath", localImagePath)
+                }
+            }
+            val now = nowIsoUtc()
+            messageDao.insert(
+                MessageEntity(
+                    id = message.id,
+                    conversationId = conversationId,
+                    userId = DEFAULT_USER_ID,
+                    senderType = senderType,
+                    agentId = agentId,
+                    content = message.text,
+                    metadata = meta.toString(),
+                    createdAt = now,
+                    syncState = SYNC_PENDING,
+                ),
+            )
+            conversationDao.touch(conversationId, now)
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save message (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to save message: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun softDeleteConversationMessages(conversationId: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val active = messageDao.getActiveMessages(conversationId)
+            val imagePaths = active.mapNotNull { extractLocalImagePath(it.metadata) }
+            messageDao.softDeleteByConversation(conversationId, nowIsoUtc())
+            if (imagePaths.isNotEmpty()) {
+                imageStore.deleteFiles(imagePaths)
+            }
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear conversation (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to clear chat: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // --- Memories (with hard L0 immutability guard) ---
+
+    fun observeMemories(levelFilter: Int?, query: String): Flow<List<MemoryRecordEntity>> =
+        memoryDao.observeMemories(levelFilter, query.trim())
+
+    suspend fun saveMemory(
+        level: Int,
+        title: String,
+        content: String,
+        tags: List<String>,
+        importance: Int,
+        sourcePersona: String,
+    ): DbResult<MemoryRecordEntity> = withContext(Dispatchers.IO) {
+        if (level == 0) {
+            return@withContext DbResult.Failure("Level 0 system invariants are read-only and cannot be created or modified.")
+        }
+        if (level !in 1..7) {
+            return@withContext DbResult.Failure("Memory level must be between 1 and 7.")
+        }
+        try {
+            val now = nowIsoUtc()
+            val entity = MemoryRecordEntity(
+                id = newUuid(),
+                level = level,
+                title = title.trim().ifEmpty { content.trim().take(48) },
+                content = content.trim(),
+                tags = JSONArray(tags.map { it.trim() }.filter { it.isNotEmpty() }).toString(),
+                importance = importance.coerceIn(1, 10),
+                sourcePersona = sourcePersona,
+                createdAt = now,
+                updatedAt = now,
+                syncState = SYNC_PENDING,
+            )
+            memoryDao.insert(entity)
+            DbResult.Success(entity)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save memory (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to save memory: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun saveAutoExtractedMemory(
+        candidate: ExtractedMemoryCandidate,
+        sourcePersona: String,
+    ): DbResult<MemoryRecordEntity?> = withContext(Dispatchers.IO) {
+        if (candidate.level == 0) {
+            return@withContext DbResult.Failure("Level 0 invariants cannot be modified by auto-extractor.")
+        }
+        try {
+            val normalized = candidate.content.trim().lowercase()
+            val duplicate = memoryDao.getAllActive().any {
+                it.level == candidate.level && it.content.trim().lowercase() == normalized
+            }
+            if (duplicate) return@withContext DbResult.Success(null)
+            when (val res = saveMemory(
+                level = candidate.level,
+                title = candidate.title,
+                content = candidate.content,
+                tags = candidate.tags,
+                importance = candidate.importance,
+                sourcePersona = sourcePersona,
+            )) {
+                is DbResult.Success -> DbResult.Success(res.value)
+                is DbResult.Failure -> res
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Auto-extract save failed (${e.javaClass.simpleName})")
+            DbResult.Failure("Auto-memory error: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun updateMemory(record: MemoryRecordEntity): DbResult<Unit> = withContext(Dispatchers.IO) {
+        if (record.level == 0) {
+            return@withContext DbResult.Failure("Level 0 system invariants are read-only and cannot be edited.")
+        }
+        try {
+            val existing = memoryDao.getById(record.id)
+            if (existing?.level == 0) {
+                return@withContext DbResult.Failure("Level 0 system invariants are read-only and cannot be overwritten.")
+            }
+            memoryDao.update(record.copy(updatedAt = nowIsoUtc(), syncState = SYNC_PENDING))
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update memory (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to update memory: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun softDeleteMemory(id: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val existing = memoryDao.getById(id)
+                ?: return@withContext DbResult.Failure("Memory record not found.")
+            if (existing.level == 0) {
+                return@withContext DbResult.Failure("Level 0 system invariants are read-only and cannot be deleted.")
+            }
+            val affected = memoryDao.softDeleteNonZero(id, nowIsoUtc())
+            if (affected == 0) {
+                DbResult.Failure("Level 0 system invariants are read-only.")
+            } else {
+                DbResult.Success(Unit)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete memory (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to delete memory: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun recordMemoryAccess(ids: List<String>) = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext
+        try {
+            memoryDao.recordAccess(ids, nowIsoUtc())
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update memory access stats (${e.javaClass.simpleName})")
+        }
+    }
+
+    /**
+     * Compact prioritized slice: L0, L4, L3, L1, L2, then others.
+     * L0 invariants are NEVER dropped when trimming to [maxChars].
+     */
+    suspend fun buildContextSlice(maxChars: Int = 1_800): ContextSlice = withContext(Dispatchers.IO) {
+        try {
+            val all = memoryDao.getAllActive()
+            val priorityOrder = listOf(0, 4, 3, 1, 2, 5, 6, 7)
+            val l0 = all.filter { it.level == 0 }
+            val rest = priorityOrder.drop(1).flatMap { lvl -> all.filter { it.level == lvl } }
+
+            val builder = StringBuilder()
+            val usedIds = mutableListOf<String>()
+
+            // Always include L0 first
+            for (item in l0) {
+                val line = "- [L0] ${item.title}: ${item.content}\n"
+                builder.append(line)
+                usedIds += item.id
+            }
+
+            // Fill remaining budget with prioritized memories
+            for (item in rest) {
+                val line = "- [L${item.level}] ${item.title}: ${item.content}\n"
+                if (builder.length + line.length > maxChars) continue
+                builder.append(line)
+                usedIds += item.id
+            }
+
+            recordMemoryAccess(usedIds.filterNot { id -> l0.any { it.id == id } })
+            ContextSlice(text = builder.toString().trim(), injectedCount = usedIds.size)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to build memory context slice (${e.javaClass.simpleName})")
+            ContextSlice(text = "", injectedCount = 0)
+        }
+    }
+
+    suspend fun buildPendingTasksContext(limit: Int = 5): String = withContext(Dispatchers.IO) {
+        try {
+            val tasks = taskDao.getActiveTopTasks(limit)
+            if (tasks.isEmpty()) return@withContext ""
+            buildString {
+                for (t in tasks) {
+                    append("- [${t.status}/${t.priority}] ${t.title}")
+                    if (!t.dueDate.isNullOrBlank()) append(" (due: ${t.dueDate})")
+                    append("\n")
+                }
+            }.trim()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to build pending tasks context (${e.javaClass.simpleName})")
+            ""
+        }
+    }
+
+    // --- Knowledge Objects ---
+
+    fun observeKnowledge(query: String): Flow<List<KnowledgeObjectEntity>> =
+        knowledgeDao.observeAll(query.trim())
+
+    suspend fun saveKnowledge(
+        title: String,
+        category: String,
+        content: String,
+        tags: List<String>,
+        authorPersona: String,
+    ): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val now = nowIsoUtc()
+            knowledgeDao.insert(
+                KnowledgeObjectEntity(
+                    title = title.trim(),
+                    category = category.trim().ifEmpty { "general" },
+                    content = content.trim(),
+                    tags = JSONArray(tags.map { it.trim() }.filter { it.isNotEmpty() }).toString(),
+                    authorPersona = authorPersona,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save knowledge object (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to save knowledge: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun updateKnowledge(item: KnowledgeObjectEntity): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            knowledgeDao.update(item.copy(updatedAt = nowIsoUtc(), syncState = SYNC_PENDING))
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update knowledge (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to update knowledge: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun softDeleteKnowledge(id: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            knowledgeDao.softDelete(id, nowIsoUtc())
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete knowledge (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to delete knowledge: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // --- Decision Logs ---
+
+    fun observeDecisions(query: String): Flow<List<DecisionLogEntity>> =
+        decisionLogDao.observeAll(query.trim())
+
+    suspend fun saveDecision(
+        title: String,
+        decision: String,
+        rationale: String,
+        alternatives: List<String>,
+        impactLevel: String,
+    ): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            decisionLogDao.insert(
+                DecisionLogEntity(
+                    title = title.trim(),
+                    decision = decision.trim(),
+                    rationale = rationale.trim(),
+                    alternativesConsidered = JSONArray(alternatives.map { it.trim() }.filter { it.isNotEmpty() }).toString(),
+                    impactLevel = impactLevel,
+                    createdAt = nowIsoUtc(),
+                ),
+            )
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save decision (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to save decision: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // --- Tasks & Subtasks ---
+
+    fun observeTasks(statusFilter: String?): Flow<List<TaskEntity>> = taskDao.observeTasks(statusFilter)
+
+    fun observeAllSubtasks(): Flow<List<SubtaskEntity>> = subtaskDao.observeAllActive()
+
+    suspend fun createTask(
+        title: String,
+        priority: String,
+        assignedPersona: String?,
+        dueDate: String?,
+    ): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val now = nowIsoUtc()
+            taskDao.insert(
+                TaskEntity(
+                    title = title.trim(),
+                    priority = priority,
+                    assignedPersona = assignedPersona?.ifBlank { null },
+                    dueDate = dueDate?.trim()?.ifBlank { null },
+                    status = "INBOX",
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to create task (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to create task: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun updateTaskStatus(taskId: String, status: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            taskDao.updateStatus(taskId, status, nowIsoUtc())
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update task status (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to update status: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun softDeleteTask(taskId: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            taskDao.softDelete(taskId, nowIsoUtc())
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete task (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to delete task: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun addSubtask(taskId: String, title: String, sortOrder: Int): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val now = nowIsoUtc()
+            subtaskDao.insert(
+                SubtaskEntity(
+                    taskId = taskId,
+                    title = title.trim(),
+                    sortOrder = sortOrder,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to add subtask (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to add subtask: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun toggleSubtask(subtaskId: String, completed: Boolean): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            subtaskDao.setCompleted(subtaskId, completed, nowIsoUtc())
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to toggle subtask (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to update subtask: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun softDeleteSubtask(subtaskId: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            subtaskDao.softDelete(subtaskId, nowIsoUtc())
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete subtask (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to delete subtask: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // --- Helpers ---
+
+    private fun MessageEntity.toChatMessage(): ChatMessage {
+        val role = when (senderType) {
+            "user" -> MessageRole.USER
+            "assistant" -> MessageRole.ASSISTANT
+            else -> MessageRole.SYSTEM
+        }
+        var persona = if (agentId == DEFAULT_USER_ID) "alice" else agentId
+        var provider: AiProvider? = null
+        var model: String? = null
+        var localImagePath: String? = null
+        val fallbackNotes = mutableListOf<String>()
+
+        try {
+            val json = JSONObject(metadata)
+            persona = json.optString("personaId", persona).ifBlank { persona }
+            val provName = json.optString("providerUsed", "")
+            if (provName.isNotEmpty()) {
+                provider = AiProvider.entries.firstOrNull { it.name == provName }
+            }
+            model = json.optString("modelUsed", "").ifBlank { null }
+            localImagePath = json.optString("localImagePath", "").ifBlank { null }
+            val notesArr = json.optJSONArray("fallbackNotes")
+            if (notesArr != null) {
+                for (i in 0 until notesArr.length()) {
+                    fallbackNotes += notesArr.optString(i)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Malformed message metadata (${e.javaClass.simpleName})")
+        }
+
+        return ChatMessage(
+            id = id,
+            role = role,
+            personaId = persona,
+            text = content,
+            imageUri = localImagePath,
+            imageMime = if (localImagePath != null) "image/jpeg" else null,
+            providerUsed = provider,
+            modelUsed = model,
+            fallbackNotes = fallbackNotes,
+        )
+    }
+
+    private fun extractLocalImagePath(metadata: String): String? = try {
+        JSONObject(metadata).optString("localImagePath", "").ifBlank { null }
+    } catch (_: Exception) {
+        null
+    }
+
+    companion object {
+        private const val TAG = "WaifuRepository"
+        const val DEFAULT_CONVERSATION_ID = "default-shared-thread"
+    }
+}
