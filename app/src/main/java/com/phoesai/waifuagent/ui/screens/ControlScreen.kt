@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretResult
@@ -51,6 +53,9 @@ import com.phoesai.waifuagent.data.settings.VoiceLanguage
 import com.phoesai.waifuagent.data.sync.SyncPhase
 import com.phoesai.waifuagent.data.sync.SyncUiState
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
+import com.phoesai.waifuagent.data.voice.SttManager
+import com.phoesai.waifuagent.data.voice.TtsAvailability
+import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.ui.navigation.PersonaSwitcher
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
@@ -72,6 +77,8 @@ fun ControlScreen(
     secretStore: SecretStore,
     secretStatuses: Map<SecretId, SecretStatus>,
     tursoSync: TursoSyncRepository,
+    sttManager: SttManager,
+    ttsManager: TtsManager,
     pendingSyncCount: Int,
     onPersonaSelected: (WaifuPersona) -> Unit,
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
@@ -132,7 +139,7 @@ fun ControlScreen(
             )
 
             SectionTitle("PERSONA & VOICE")
-            PersonaAndVoice(settings, persona, onPersonaSelected, onSettingsChange)
+            PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
             HyperOsChecklist()
@@ -442,6 +449,8 @@ internal fun secretProblem(id: SecretId, value: String): String? {
 private fun PersonaAndVoice(
     settings: AppSettings,
     persona: WaifuPersona,
+    sttManager: SttManager,
+    ttsManager: TtsManager,
     onPersonaSelected: (WaifuPersona) -> Unit,
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
 ) {
@@ -468,9 +477,10 @@ private fun PersonaAndVoice(
                 }
             }
         }
+        VoiceEngineStatus(settings.voiceLanguage, sttManager, ttsManager)
         SettingSwitch(
             title = "Auto-speak",
-            caption = "Read replies aloud. Saved now, used once voice arrives (P1-5 to P1-7).",
+            caption = "Reads new Chat replies aloud while the app is open, if the matching voice is installed.",
             checked = settings.autoSpeak,
             onCheckedChange = { on -> onSettingsChange { it.copy(autoSpeak = on) } },
         )
@@ -481,6 +491,72 @@ private fun PersonaAndVoice(
             }
             StatusChip(settings.timezone)
         }
+    }
+}
+
+/** Real engine state for the selected language. READY only appears after the TTS engine confirmed it. */
+@Composable
+private fun VoiceEngineStatus(language: VoiceLanguage, sttManager: SttManager, ttsManager: TtsManager) {
+    val context = LocalContext.current
+    val availability by ttsManager.availability.collectAsStateWithLifecycle()
+    var sttAvailable by remember { mutableStateOf<Boolean?>(null) }
+    var installError by remember { mutableStateOf<String?>(null) }
+    LifecycleResumeEffect(sttManager) {
+        sttAvailable = sttManager.isAvailable()
+        onPauseOrDispose { }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Voice engine", style = WaifuType.CardTitle)
+        VoiceStatusRow(
+            title = "Speech to text",
+            detail = when (sttAvailable) {
+                null -> "Checking…"
+                true -> "A speech service is installed. Whether it understands ${language.tag} only shows when you speak."
+                false -> SttManager.UNAVAILABLE_MESSAGE
+            },
+        ) {
+            when (sttAvailable) {
+                null -> StatusChip("CHECKING")
+                true -> StatusChip("INSTALLED", tone = ChipTone.SUCCESS)
+                false -> StatusChip("UNAVAILABLE", tone = ChipTone.ERROR)
+            }
+        }
+        val voice = availability[language] ?: TtsAvailability.Initializing
+        VoiceStatusRow(
+            title = "Text to speech · ${language.tag}",
+            detail = when (voice) {
+                TtsAvailability.Initializing -> "Starting the text-to-speech engine…"
+                is TtsAvailability.Ready -> "The engine reports a usable ${voice.localeTag} voice."
+                is TtsAvailability.MissingVoiceData -> "The engine has no installed ${voice.localeTag} voice."
+                is TtsAvailability.Unavailable -> voice.message
+            },
+        ) {
+            when (voice) {
+                TtsAvailability.Initializing -> StatusChip("CHECKING")
+                is TtsAvailability.Ready -> StatusChip("READY", tone = ChipTone.SUCCESS)
+                is TtsAvailability.MissingVoiceData -> StatusChip("MISSING VOICE DATA", tone = ChipTone.WARNING)
+                is TtsAvailability.Unavailable -> StatusChip("UNAVAILABLE", tone = ChipTone.ERROR)
+            }
+        }
+        if (voice is TtsAvailability.MissingVoiceData) {
+            OutlinedButton(
+                onClick = { installError = ttsManager.openVoiceInstaller(context) },
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text("Install Voice") }
+        }
+        installError?.let { Text(it, style = WaifuType.Caption, color = WaifuPalette.DangerText) }
+    }
+}
+
+@Composable
+private fun VoiceStatusRow(title: String, detail: String, chip: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = WaifuType.Body, modifier = Modifier.weight(1f))
+            chip()
+        }
+        Text(detail, style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
     }
 }
 
@@ -531,8 +607,8 @@ private val HyperOsItems = listOf(
 @Composable
 private fun HyperOsChecklist() {
     Text(
-        text = "For later tasks (P1-5 to P1-7). The app cannot read these settings, so it shows no status for " +
-            "them. Menu names differ between HyperOS versions.",
+        text = "Reminders need the first two now; the rest is for later tasks. The app cannot read these " +
+            "settings, so it shows no status for them. Menu names differ between HyperOS versions.",
         style = WaifuType.Caption,
         color = WaifuPalette.TextSecondary,
         modifier = Modifier.padding(horizontal = 4.dp),

@@ -12,12 +12,14 @@ import com.phoesai.waifuagent.data.db.KnowledgeObjectEntity
 import com.phoesai.waifuagent.data.db.MasterProfileEntity
 import com.phoesai.waifuagent.data.db.MemoryRecordEntity
 import com.phoesai.waifuagent.data.db.MessageEntity
+import com.phoesai.waifuagent.data.db.ReminderEntity
 import com.phoesai.waifuagent.data.db.SYNC_PENDING
 import com.phoesai.waifuagent.data.db.SubtaskEntity
 import com.phoesai.waifuagent.data.db.TaskEntity
 import com.phoesai.waifuagent.data.db.WaifuDatabase
 import com.phoesai.waifuagent.data.db.newUuid
 import com.phoesai.waifuagent.data.db.nowIsoUtc
+import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +51,7 @@ class WaifuRepository(
     private val messageDao = db.messageDao()
     private val taskDao = db.taskDao()
     private val subtaskDao = db.subtaskDao()
+    private val reminderDao = db.reminderDao()
     private val knowledgeDao = db.knowledgeDao()
     private val decisionLogDao = db.decisionLogDao()
     private val masterProfileDao = db.masterProfileDao()
@@ -216,6 +219,7 @@ class WaifuRepository(
                 if (!localImagePath.isNullOrBlank()) {
                     put("localImagePath", localImagePath)
                 }
+                if (message.isLocalNotice) put("localNotice", true)
             }
             val now = nowIsoUtc()
             messageDao.insert(
@@ -607,6 +611,71 @@ class WaifuRepository(
         }
     }
 
+    // --- Reminders (rows only; AlarmManager scheduling lives in ReminderScheduler) ---
+
+    fun observeReminders(): Flow<List<ReminderEntity>> = reminderDao.observeReminders()
+
+    suspend fun createReminder(
+        title: String,
+        description: String?,
+        reminderTimeUtcIso: String,
+        agentId: String,
+    ): DbResult<ReminderEntity> = withContext(Dispatchers.IO) {
+        if (title.isBlank()) return@withContext DbResult.Failure("A reminder needs a title.")
+        val time = ReminderTimes.parseIso(reminderTimeUtcIso)
+            ?: return@withContext DbResult.Failure("The reminder time is not valid.")
+        try {
+            val now = nowIsoUtc()
+            val entity = ReminderEntity(
+                title = title.trim(),
+                description = description?.trim()?.ifBlank { null },
+                reminderTime = ReminderTimes.toUtcIso(time),
+                agentId = agentId,
+                createdAt = now,
+                updatedAt = now,
+                syncState = SYNC_PENDING,
+            )
+            reminderDao.insert(entity)
+            DbResult.Success(entity)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to create reminder (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to create reminder: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Returns the updated row so the caller can cancel or reschedule its alarm. */
+    suspend fun setReminderCompleted(id: String, completed: Boolean): DbResult<ReminderEntity> =
+        withContext(Dispatchers.IO) {
+            try {
+                reminderDao.setCompleted(id, completed, nowIsoUtc())
+                val updated = reminderDao.getById(id)
+                if (updated == null) DbResult.Failure("Reminder not found.") else DbResult.Success(updated)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update reminder (${e.javaClass.simpleName})")
+                DbResult.Failure("Failed to update reminder: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+
+    suspend fun softDeleteReminder(id: String): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            reminderDao.softDelete(id, nowIsoUtc())
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete reminder (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to delete reminder: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun getActiveFutureReminders(nowIso: String): DbResult<List<ReminderEntity>> =
+        withContext(Dispatchers.IO) {
+            try {
+                DbResult.Success(reminderDao.getActiveFutureReminders(nowIso))
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load reminders (${e.javaClass.simpleName})")
+                DbResult.Failure("Failed to load reminders: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+
     // --- Helpers ---
 
     private fun MessageEntity.toChatMessage(): ChatMessage {
@@ -619,6 +688,7 @@ class WaifuRepository(
         var provider: AiProvider? = null
         var model: String? = null
         var localImagePath: String? = null
+        var isLocalNotice = false
         val fallbackNotes = mutableListOf<String>()
 
         try {
@@ -630,6 +700,7 @@ class WaifuRepository(
             }
             model = json.optString("modelUsed", "").ifBlank { null }
             localImagePath = json.optString("localImagePath", "").ifBlank { null }
+            isLocalNotice = json.optBoolean("localNotice", false)
             val notesArr = json.optJSONArray("fallbackNotes")
             if (notesArr != null) {
                 for (i in 0 until notesArr.length()) {
@@ -650,6 +721,7 @@ class WaifuRepository(
             providerUsed = provider,
             modelUsed = model,
             fallbackNotes = fallbackNotes,
+            isLocalNotice = isLocalNotice,
         )
     }
 

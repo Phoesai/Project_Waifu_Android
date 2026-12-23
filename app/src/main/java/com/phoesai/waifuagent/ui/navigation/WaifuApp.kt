@@ -23,12 +23,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.data.memory.DbResult
 import com.phoesai.waifuagent.data.memory.WaifuRepository
+import com.phoesai.waifuagent.data.reminders.ReminderScheduler
+import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
+import com.phoesai.waifuagent.data.voice.SttManager
+import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
 import com.phoesai.waifuagent.ui.screens.ChatController
@@ -38,6 +45,8 @@ import com.phoesai.waifuagent.ui.screens.ToolsScreen
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
 import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** App shell: persona theme, header, the selected tab, and the bottom bar. */
@@ -47,6 +56,9 @@ fun WaifuApp(
     secretStore: SecretStore,
     repository: WaifuRepository,
     tursoSync: TursoSyncRepository,
+    sttManager: SttManager,
+    ttsManager: TtsManager,
+    reminderScheduler: ReminderScheduler,
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val secretStatuses by secretStore.statuses.collectAsStateWithLifecycle()
@@ -64,7 +76,48 @@ fun WaifuApp(
 
     val appContext = LocalContext.current.applicationContext
     val chatController = remember(appContext, secretStore, repository) {
-        ChatController(appContext, secretStore, repository, appScope, settingsRepository.settings.value)
+        ChatController(
+            appContext = appContext,
+            secretStore = secretStore,
+            repository = repository,
+            scope = appScope,
+            stt = sttManager,
+            tts = ttsManager,
+            reminderScheduler = reminderScheduler,
+            currentSettings = { settingsRepository.settings.value },
+        )
+    }
+
+    // Alarms do not survive a force stop, and reminders pulled by cloud sync have none yet.
+    // Scheduling an existing reminder again only replaces its alarm.
+    val rescheduleReminders: () -> Unit = {
+        appScope.launch(Dispatchers.IO) {
+            val active = repository.getActiveFutureReminders(ReminderTimes.toUtcIso(Instant.now()))
+            if (active is DbResult.Success) active.value.forEach(reminderScheduler::schedule)
+        }
+    }
+    val onSyncCompleted: () -> Unit = {
+        chatController.reloadMessages()
+        rescheduleReminders()
+    }
+    var lastExactAllowed by remember { mutableStateOf<Boolean?>(null) }
+
+    LifecycleStartEffect(chatController) {
+        chatController.isAppVisible = true
+        onStopOrDispose {
+            chatController.isAppVisible = false
+            sttManager.cancel() // the microphone is only ever used while the app is on screen
+        }
+    }
+    LifecycleResumeEffect(chatController) {
+        ttsManager.refreshAvailability()
+        // First start, or the user just changed the exact alarm setting.
+        val exactAllowed = reminderScheduler.canScheduleExact()
+        if (exactAllowed != lastExactAllowed) {
+            lastExactAllowed = exactAllowed
+            rescheduleReminders()
+        }
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(secretStore) { secretStore.refresh() }
@@ -95,15 +148,21 @@ fun WaifuApp(
                                 secretStatuses = secretStatuses,
                                 controller = chatController,
                                 onPersonaSelected = selectPersona,
+                                onVoiceLanguageChange = { next -> updateSettings { it.copy(voiceLanguage = next) } },
                                 onOpenControl = { tab = AppTab.CONTROL },
                                 onOpenBrain = { tab = AppTab.BRAIN },
                             )
-                            AppTab.ASSISTANT -> AssistantScreen(repository = repository)
+                            AppTab.ASSISTANT -> AssistantScreen(
+                                repository = repository,
+                                reminderScheduler = reminderScheduler,
+                                settings = settings,
+                                persona = persona,
+                            )
                             AppTab.BRAIN -> BrainScreen(
                                 repository = repository,
                                 tursoSync = tursoSync,
                                 activePersona = persona,
-                                onSyncCompleted = { chatController.reloadMessages() },
+                                onSyncCompleted = onSyncCompleted,
                             )
                             AppTab.TOOLS -> ToolsScreen()
                             AppTab.CONTROL -> ControlScreen(
@@ -112,10 +171,12 @@ fun WaifuApp(
                                 secretStore = secretStore,
                                 secretStatuses = secretStatuses,
                                 tursoSync = tursoSync,
+                                sttManager = sttManager,
+                                ttsManager = ttsManager,
                                 pendingSyncCount = pendingSyncCount,
                                 onPersonaSelected = selectPersona,
                                 onSettingsChange = updateSettings,
-                                onSyncCompleted = { chatController.reloadMessages() },
+                                onSyncCompleted = onSyncCompleted,
                             )
                         }
                     }

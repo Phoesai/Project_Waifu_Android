@@ -47,6 +47,8 @@ import com.phoesai.waifuagent.data.db.SubtaskEntity
 import com.phoesai.waifuagent.data.db.TaskEntity
 import com.phoesai.waifuagent.data.memory.DbResult
 import com.phoesai.waifuagent.data.memory.WaifuRepository
+import com.phoesai.waifuagent.data.reminders.ReminderScheduler
+import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
@@ -55,6 +57,7 @@ import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.StatusChip
 import com.phoesai.waifuagent.ui.theme.WaifuPalette
+import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
 import kotlinx.coroutines.launch
@@ -73,6 +76,45 @@ private val Priorities = listOf("HIGH", "MEDIUM", "LOW")
 
 @Composable
 fun AssistantScreen(
+    repository: WaifuRepository,
+    reminderScheduler: ReminderScheduler,
+    settings: AppSettings,
+    persona: WaifuPersona,
+    modifier: Modifier = Modifier,
+) {
+    var showReminders by rememberSaveable { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip(label = "Tasks", selected = !showReminders, onClick = { showReminders = false })
+                ChoiceChip(label = "Reminders", selected = showReminders, onClick = { showReminders = true })
+            }
+            Text(
+                text = if (showReminders) {
+                    "Reminders notify you from this app. Alarms and timers open in the Clock app."
+                } else {
+                    "Tasks and subtasks, stored on this phone."
+                },
+                style = WaifuType.Caption,
+                color = WaifuPalette.TextSecondary,
+            )
+        }
+        if (showReminders) {
+            RemindersSection(repository, reminderScheduler, settings, persona, Modifier.weight(1f))
+        } else {
+            TasksSection(repository, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun TasksSection(
     repository: WaifuRepository,
     modifier: Modifier = Modifier,
 ) {
@@ -93,21 +135,7 @@ fun AssistantScreen(
     val allSubtasks by repository.observeAllSubtasks()
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        GlassPanel(contentPadding = PaddingValues(12.dp)) {
-            Text("Tasks & Subtasks", style = WaifuType.CardTitle)
-            Text(
-                text = "Stored locally in Room · Alarms, timers & voice arrive in P1-5",
-                style = WaifuType.Caption,
-                color = WaifuPalette.TextSecondary,
-            )
-        }
-
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         errorBanner?.let { msg ->
             GlassPanel(tint = GlassTint.CRIMSON, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
