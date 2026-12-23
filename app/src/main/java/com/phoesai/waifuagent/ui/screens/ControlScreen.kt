@@ -607,8 +607,10 @@ private val HyperOsItems = listOf(
 @Composable
 private fun HyperOsChecklist() {
     Text(
-        text = "Reminders need the first two now; the rest is for later tasks. The app cannot read these " +
-            "settings, so it shows no status for them. Menu names differ between HyperOS versions.",
+        text = "Reminders and the Floating Orb need the first three. Turn on the orb and choose the default " +
+            "assistant in TOOLS. \"Allow restricted settings\" is only for Accessibility, which comes in P1-7. " +
+            "The app cannot read these settings, so it shows no status for them. Menu names differ between " +
+            "HyperOS versions.",
         style = WaifuType.Caption,
         color = WaifuPalette.TextSecondary,
         modifier = Modifier.padding(horizontal = 4.dp),

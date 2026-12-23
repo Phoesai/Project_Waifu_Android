@@ -15,9 +15,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -136,6 +137,7 @@ fun ChatScreen(
     val hudState = controller.displayHudState(sttState, ttsState)
     var micDenied by remember { mutableStateOf(false) }
     var micBlocked by remember { mutableStateOf(false) } // Android will not show its dialog again
+    var voiceRequestNote by remember { mutableStateOf<String?>(null) }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
@@ -155,6 +157,23 @@ fun ChatScreen(
             }
             else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    /** Voice asked for from outside the chat: same rules and permission prompt as a tap on the mic. */
+    fun startRequestedVoice() {
+        voiceRequestNote = null
+        when {
+            !controller.isAppVisible || controller.stt.state.value is SttState.Listening -> Unit
+            controller.isSending ->
+                voiceRequestNote = "Voice input was not started because a request is still running."
+            controller.pendingDelegation != null ->
+                voiceRequestNote = "Voice input was not started. Answer the persona card first."
+            else -> toggleMic()
+        }
+    }
+
+    LaunchedEffect(controller.isVoiceRequested) {
+        if (controller.takeVoiceRequest()) startRequestedVoice()
     }
 
     fun installVoice() {
@@ -277,6 +296,8 @@ fun ChatScreen(
                 onDismiss = controller::dismissCreatedReminder,
             )
         }
+
+        voiceRequestNote?.let { note -> NoticeBanner(note, onDismiss = { voiceRequestNote = null }) }
 
         if (micDenied) {
             NoticeBanner(
@@ -680,6 +701,7 @@ private fun WelcomeCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatBubble(
     message: ChatMessage,
@@ -756,48 +778,45 @@ private fun ChatBubble(
                         )
                     }
                     MarkdownText(markdown = message.text)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    // Wraps when "Install voice" and the icons do not fit on one line.
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (voiceMissing) {
-                            TextButton(onClick = onInstallVoice) { Text("Install voice (${speechLanguage.tag})") }
+                            TextButton(onClick = onInstallVoice, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                                Text("Install voice (${speechLanguage.tag})", maxLines = 1)
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(
-                            onClick = onSaveToMemory,
-                            modifier = Modifier.size(MinTouchTarget),
-                        ) {
-                            Icon(
-                                Icons.Rounded.BookmarkAdd,
-                                contentDescription = "Save to Memory",
-                                tint = WaifuPalette.TextSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                clipboard.setText(AnnotatedString(message.text))
-                                Toast.makeText(context, "Copied reply", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.size(MinTouchTarget),
-                        ) {
-                            Icon(
-                                Icons.Rounded.ContentCopy,
-                                contentDescription = "Copy reply",
-                                tint = WaifuPalette.TextSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        if (!voiceMissing) {
-                            IconButton(onClick = onToggleSpeech, modifier = Modifier.size(MinTouchTarget)) {
+                        Row {
+                            IconButton(onClick = onSaveToMemory, modifier = Modifier.size(MinTouchTarget)) {
                                 Icon(
-                                    if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-                                    contentDescription = if (isSpeaking) "Stop reading aloud" else "Read reply aloud",
-                                    tint = if (isSpeaking) WaifuPalette.DangerText else msgPersona.chipText,
+                                    Icons.Rounded.BookmarkAdd,
+                                    contentDescription = "Save to Memory",
+                                    tint = WaifuPalette.TextSecondary,
                                     modifier = Modifier.size(18.dp),
                                 )
+                            }
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(message.text))
+                                    Toast.makeText(context, "Copied reply", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.size(MinTouchTarget),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy reply",
+                                    tint = WaifuPalette.TextSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            if (!voiceMissing) {
+                                IconButton(onClick = onToggleSpeech, modifier = Modifier.size(MinTouchTarget)) {
+                                    Icon(
+                                        if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                        contentDescription = if (isSpeaking) "Stop reading aloud" else "Read reply aloud",
+                                        tint = if (isSpeaking) WaifuPalette.DangerText else msgPersona.chipText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }

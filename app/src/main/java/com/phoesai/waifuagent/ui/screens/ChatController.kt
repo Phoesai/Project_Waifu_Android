@@ -236,6 +236,17 @@ class ChatController(
         else -> hudState
     }
 
+    /** Set by the assistant gesture or the orb's Mic; the chat screen takes it, as it owns the permission prompt. */
+    var isVoiceRequested by mutableStateOf(false)
+        private set
+
+    fun triggerVoiceFromAssist() {
+        isVoiceRequested = true
+    }
+
+    /** True only once per request. */
+    fun takeVoiceRequest(): Boolean = isVoiceRequested.also { isVoiceRequested = false }
+
     /** The caller must have checked RECORD_AUDIO. The transcript only fills the draft, never sends it. */
     fun startListening(language: VoiceLanguage) {
         if (isSending || pendingDelegation != null) return

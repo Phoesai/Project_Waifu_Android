@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  recognitionService: Android refuses an assistant that leaves it out and sets the phone's assistant to
+  "none". Android 12+ only checks that a name is present and never uses it as the recognizer, so this
+  name is deliberately not a real service. Voice input is SttManager, in the visible app only.
+-->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="com.phoesai.waifuagent.assist.NoRecognitionService"
+    android:sessionService="com.phoesai.waifuagent.assist.WaifuVoiceInteractionSessionService"
+    android:settingsActivity="com.phoesai.waifuagent.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />

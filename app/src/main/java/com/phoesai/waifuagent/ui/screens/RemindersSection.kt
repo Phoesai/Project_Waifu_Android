@@ -347,7 +347,7 @@ private fun AddReminderCard(
                     preset = null
                 },
                 placeholder = "HH:mm",
-                modifier = Modifier.weight(0.8f),
+                modifier = Modifier.weight(1f),
             )
             GlassTextField(
                 value = date,
@@ -356,7 +356,15 @@ private fun AddReminderCard(
                     preset = null
                 },
                 placeholder = "YYYY-MM-DD",
-                modifier = Modifier.weight(1.2f),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = problem ?: "Typed times use $timezone. A time without a date means the next time it comes round.",
+                style = WaifuType.Caption,
+                color = if (problem != null) WaifuPalette.DangerText else WaifuPalette.TextSecondary,
+                modifier = Modifier.weight(1f),
             )
             Button(
                 onClick = ::add,
@@ -364,11 +372,6 @@ private fun AddReminderCard(
                 modifier = Modifier.heightIn(min = MinTouchTarget),
             ) { Text("Add") }
         }
-        Text(
-            text = problem ?: "Typed times use $timezone. A time without a date means the next time it comes round.",
-            style = WaifuType.Caption,
-            color = if (problem != null) WaifuPalette.DangerText else WaifuPalette.TextSecondary,
-        )
     }
 }
 

@@ -20,18 +20,27 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun Context.canAskAgain(permission: String): Boolean =
     findActivity()?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, permission) } ?: false
 
-/** Opens a system screen. Returns an error message, or null if it opened. */
-fun Context.openScreen(intent: Intent): String? =
+/** Opens a system screen. Returns [notFoundMessage], or null if it opened. */
+fun Context.openScreen(
+    intent: Intent,
+    notFoundMessage: String = "This phone has no settings screen for that. Open Android Settings > Apps > Project Waifu.",
+): String? =
     try {
         startActivity(intent)
         null
     } catch (e: ActivityNotFoundException) {
         Log.w("SystemScreens", "No screen handles ${intent.action}")
-        "This phone has no settings screen for that. Open Android Settings > Apps > Project Waifu."
+        notFoundMessage
+    } catch (e: SecurityException) { // the screen exists, but this phone keeps it private
+        Log.w("SystemScreens", "Not allowed to open ${intent.action}")
+        notFoundMessage
     }
 
 fun Context.appDetailsIntent(): Intent =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+
+fun Context.overlaySettingsIntent(): Intent =
+    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null))
 
 fun Context.notificationSettingsIntent(): Intent =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
