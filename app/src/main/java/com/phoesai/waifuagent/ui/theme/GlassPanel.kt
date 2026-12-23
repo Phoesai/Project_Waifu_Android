@@ -192,16 +192,6 @@ fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope
     )
 }
 
-/** Says plainly what a tab will do and which task delivers it. */
-@Composable
-fun ComingSoonPanel(title: String, body: String, arrival: String) {
-    GlassPanel {
-        Text(title, style = WaifuType.CardTitle)
-        Text(body, style = WaifuType.Body, color = WaifuPalette.TextSecondary)
-        StatusChip(arrival, tone = ChipTone.WARNING)
-    }
-}
-
 /** Heading above a group of cards. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {

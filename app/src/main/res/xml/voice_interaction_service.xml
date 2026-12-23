@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 9 to 11 only; Android 12+ uses res/xml-v31.
+  On Android 10 and 11 the system would make this service's recognitionService the phone's default speech
+  recognizer (breaking voice input), and crashes if there is none. supportsAssist="false" makes it
+  use AssistActivity instead, which opens the same chat.
+-->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.phoesai.waifuagent.assist.WaifuVoiceInteractionSessionService"
+    android:settingsActivity="com.phoesai.waifuagent.MainActivity"
+    android:supportsAssist="false"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />

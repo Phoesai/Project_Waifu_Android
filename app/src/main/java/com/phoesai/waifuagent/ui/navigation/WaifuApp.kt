@@ -25,7 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
+import com.phoesai.waifuagent.assist.LaunchAction
 import com.phoesai.waifuagent.data.memory.DbResult
 import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
@@ -36,6 +39,7 @@ import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.TtsManager
+import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
 import com.phoesai.waifuagent.ui.screens.ChatController
@@ -47,6 +51,7 @@ import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** App shell: persona theme, header, the selected tab, and the bottom bar. */
@@ -59,6 +64,8 @@ fun WaifuApp(
     sttManager: SttManager,
     ttsManager: TtsManager,
     reminderScheduler: ReminderScheduler,
+    launchAction: StateFlow<LaunchAction?>,
+    onTakeLaunchAction: (LaunchAction) -> Boolean,
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val secretStatuses by secretStore.statuses.collectAsStateWithLifecycle()
@@ -72,9 +79,12 @@ fun WaifuApp(
         val updated = settingsRepository.settings.value
         appScope.launch { repository.syncMasterProfile(updated) }
     }
-    val selectPersona = { next: WaifuPersona -> updateSettings { it.copy(activePersonaId = next.id) } }
-
     val appContext = LocalContext.current.applicationContext
+    val selectPersona = { next: WaifuPersona ->
+        updateSettings { it.copy(activePersonaId = next.id) }
+        FloatingOrbService.refreshPersona(appContext)
+    }
+
     val chatController = remember(appContext, secretStore, repository) {
         ChatController(
             appContext = appContext,
@@ -118,6 +128,19 @@ fun WaifuApp(
             rescheduleReminders()
         }
         onPauseOrDispose { }
+    }
+
+    // From the assistant gesture, the orb or a notification. Taken once, and only while on screen.
+    val pendingLaunch by launchAction.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pendingLaunch) {
+        val action = pendingLaunch ?: return@LaunchedEffect
+        lifecycle.withResumed {
+            if (onTakeLaunchAction(action)) {
+                tab = action.tab
+                if (action.isVoiceStillWanted()) chatController.triggerVoiceFromAssist()
+            }
+        }
     }
 
     LaunchedEffect(secretStore) { secretStore.refresh() }
