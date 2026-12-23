@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.phoesai.waifuagent.data.ai.AiProvider
 import com.phoesai.waifuagent.data.ai.ChatMessage
 import com.phoesai.waifuagent.data.ai.MessageRole
+import com.phoesai.waifuagent.data.db.ActionProposalEntity
 import com.phoesai.waifuagent.data.db.ConversationEntity
 import com.phoesai.waifuagent.data.db.DEFAULT_USER_ID
 import com.phoesai.waifuagent.data.db.DecisionLogEntity
@@ -19,8 +20,12 @@ import com.phoesai.waifuagent.data.db.TaskEntity
 import com.phoesai.waifuagent.data.db.WaifuDatabase
 import com.phoesai.waifuagent.data.db.newUuid
 import com.phoesai.waifuagent.data.db.nowIsoUtc
+import com.phoesai.waifuagent.data.proposals.ProposalStatus
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
+import com.phoesai.waifuagent.data.safety.RiskLevel
 import com.phoesai.waifuagent.data.settings.AppSettings
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -54,6 +59,7 @@ class WaifuRepository(
     private val reminderDao = db.reminderDao()
     private val knowledgeDao = db.knowledgeDao()
     private val decisionLogDao = db.decisionLogDao()
+    private val actionProposalDao = db.actionProposalDao()
     private val masterProfileDao = db.masterProfileDao()
     private val syncStatsDao = db.syncStatsDao()
 
@@ -258,6 +264,15 @@ class WaifuRepository(
         }
     }
 
+    suspend fun countActiveMessages(conversationId: String): DbResult<Int> = withContext(Dispatchers.IO) {
+        try {
+            DbResult.Success(messageDao.countActive(conversationId))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to count messages (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to count messages: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
     // --- Memories (with hard L0 immutability guard) ---
 
     fun observeMemories(levelFilter: Int?, query: String): Flow<List<MemoryRecordEntity>> =
@@ -362,6 +377,25 @@ class WaifuRepository(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to delete memory (${e.javaClass.simpleName})")
             DbResult.Failure("Failed to delete memory: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Soft-deletes L1-L7 and returns how many. L0 is untouched. Only call through ProposalExecutor (P6). */
+    suspend fun softDeleteNonL0Memories(): DbResult<Int> = withContext(Dispatchers.IO) {
+        try {
+            DbResult.Success(memoryDao.softDeleteAllNonZero(nowIsoUtc()))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to wipe memories (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to wipe memories: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun countActiveNonL0Memories(): DbResult<Int> = withContext(Dispatchers.IO) {
+        try {
+            DbResult.Success(memoryDao.countActiveNonZero())
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to count memories (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to count memories: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -676,6 +710,87 @@ class WaifuRepository(
             }
         }
 
+    // --- Action proposals (rows only; the approval gate and execution live in ProposalExecutor) ---
+
+    fun observeActionProposals(): Flow<List<ActionProposalEntity>> = actionProposalDao.observeAll()
+
+    fun observePendingProposals(): Flow<List<ActionProposalEntity>> =
+        actionProposalDao.observeByStatus(ProposalStatus.PENDING.name)
+
+    suspend fun createActionProposal(
+        personaId: String,
+        toolId: String,
+        title: String,
+        description: String,
+        riskLevel: RiskLevel,
+        payload: String,
+    ): DbResult<ActionProposalEntity> = withContext(Dispatchers.IO) {
+        try {
+            val entity = ActionProposalEntity(
+                personaId = personaId,
+                toolId = toolId,
+                title = title,
+                description = description,
+                riskLevel = riskLevel.name,
+                status = ProposalStatus.PENDING.name,
+                payload = payload,
+                expiresAt = wholeSecondsIso(Instant.now().plusSeconds(PROPOSAL_TTL_SECONDS)),
+                syncState = SYNC_PENDING,
+            )
+            actionProposalDao.insert(entity)
+            DbResult.Success(entity)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to create action proposal (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to record the request: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun getActionProposal(id: String): DbResult<ActionProposalEntity> = withContext(Dispatchers.IO) {
+        try {
+            actionProposalDao.getById(id)?.let { DbResult.Success(it) } ?: DbResult.Failure("Request not found.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load action proposal (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to load the request: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Saves [next] only if the row is still in [current]'s status. Fails if anything else moved it on. */
+    suspend fun updateActionProposalState(
+        current: ActionProposalEntity,
+        next: ActionProposalEntity,
+    ): DbResult<ActionProposalEntity> = withContext(Dispatchers.IO) {
+        try {
+            val changed = actionProposalDao.updateStatus(
+                id = current.id,
+                expectedStatus = current.status,
+                status = next.status,
+                resultMessage = next.resultMessage,
+                approvedAt = next.approvedAt,
+                executedAt = next.executedAt,
+                verifiedAt = next.verifiedAt,
+            )
+            if (changed == 1) DbResult.Success(next) else DbResult.Failure("This request was already handled.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update action proposal (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to update the request: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    suspend fun expireStaleProposals(): DbResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val now = wholeSecondsIso(Instant.now())
+            actionProposalDao.expireStaleProposals(now)
+            actionProposalDao.failInterruptedProposals(now)
+            DbResult.Success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to expire action proposals (${e.javaClass.simpleName})")
+            DbResult.Failure("Failed to refresh requests: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Whole seconds, because expires_at is compared as text and that needs a fixed length. */
+    private fun wholeSecondsIso(instant: Instant): String = instant.truncatedTo(ChronoUnit.SECONDS).toString()
+
     // --- Helpers ---
 
     private fun MessageEntity.toChatMessage(): ChatMessage {
@@ -737,5 +852,6 @@ class WaifuRepository(
     companion object {
         private const val TAG = "WaifuRepository"
         const val DEFAULT_CONVERSATION_ID = "default-shared-thread"
+        private const val PROPOSAL_TTL_SECONDS = 900L // 15 min, spec section 4
     }
 }

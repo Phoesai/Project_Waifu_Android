@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Accessibility will be added in P1-7. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- P1-5 voice: foreground push-to-talk only. -->
@@ -32,6 +31,18 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- P1-7: list launchable apps (instead of QUERY_ALL_PACKAGES) and open call/SMS drafts. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
         </intent>
     </queries>
 
@@ -77,6 +88,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled floating assistant launcher orb overlay for quick access to chat, foreground voice input, and tasks." />
+        </service>
+
+        <!-- Reads visible text once per tap in TOOLS. No gestures, no screenshots, no background reading. -->
+        <service
+            android:name=".accessibility.WaifuAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
         </service>
 
         <!-- Default digital assistant. No hotword, no background microphone, no screen reading. -->

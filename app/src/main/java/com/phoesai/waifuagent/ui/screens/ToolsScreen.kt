@@ -4,21 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,19 +21,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.accessibility.ScreenReadResult
 import com.phoesai.waifuagent.assist.AssistActivity
 import com.phoesai.waifuagent.assist.AssistantRoleHelper
 import com.phoesai.waifuagent.assist.DefaultAssistantStatus
+import com.phoesai.waifuagent.data.db.ActionProposalEntity
+import com.phoesai.waifuagent.data.safety.SafetyPolicy
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.service.OrbState
 import com.phoesai.waifuagent.ui.notificationSettingsIntent
@@ -49,7 +43,6 @@ import com.phoesai.waifuagent.ui.overlaySettingsIntent
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.GlassPanel
 import com.phoesai.waifuagent.ui.theme.GlassTint
-import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.ScreenColumn
 import com.phoesai.waifuagent.ui.theme.SectionTitle
@@ -62,31 +55,33 @@ import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
 private const val VOICE_ASSIST_ACTION = "android.intent.action.VOICE_ASSIST"
 
 @Composable
-fun ToolsScreen(modifier: Modifier = Modifier) {
+fun ToolsScreen(
+    policy: SafetyPolicy,
+    proposals: List<ActionProposalEntity>?,
+    timezone: String,
+    requester: ToolRequester,
+    onSendToChat: (ScreenReadResult.Success) -> Unit,
+    onReviewProposal: (ActionProposalEntity) -> Unit,
+    onRejectProposal: (ActionProposalEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     ScreenColumn(modifier) {
         SectionTitle("FLOATING HUD ORB")
         FloatingOrbCard()
         SectionTitle("DEFAULT DIGITAL ASSISTANT")
         DefaultAssistantCard()
+        SectionTitle("ACCESSIBILITY SCREEN READER")
+        AccessibilityCard(requester, onSendToChat)
         SectionTitle("SHORTCUTS")
         WebSearchCard()
-        GlassPanel(tint = GlassTint.STEEL, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            PreviewRow(Icons.Rounded.Apps, "App launcher", "Open an app by name. Needs permission to see your installed apps.")
-            PreviewRow(Icons.Rounded.Sms, "Call / SMS draft", "Prepared for you, never sent without your approval.")
-            PreviewRow(Icons.Rounded.Link, "Summarize a link", "Short summary of a web page.")
-            StatusChip("Comes in P1-7", tone = ChipTone.WARNING)
-        }
-        SectionTitle("ACTION AUDIT (PREVIEW)")
+        AppLauncherCard(policy, requester)
+        CallSmsCard(requester)
         GlassPanel(tint = GlassTint.STEEL) {
-            Text("No actions recorded", style = WaifuType.CardTitle)
-            Text(
-                text = "Sending messages, changing device settings and bulk deletes will always ask you first. " +
-                    "Each request and its real result will be listed here.",
-                style = WaifuType.Body,
-                color = WaifuPalette.TextSecondary,
-            )
-            StatusChip("Comes in P1-7", tone = ChipTone.WARNING)
+            Text("Summarize a link", style = WaifuType.CardTitle)
+            Caption("Optional future helper (out of scope in P1-7)")
         }
+        SectionTitle("ACTION AUDIT")
+        ActionAuditSection(proposals, timezone, onReview = onReviewProposal, onReject = onRejectProposal)
     }
 }
 
@@ -225,7 +220,7 @@ private fun WebSearchCard() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChipRow(content: @Composable () -> Unit) {
+internal fun ChipRow(content: @Composable () -> Unit) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -234,7 +229,7 @@ private fun ChipRow(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ButtonRow(content: @Composable () -> Unit) {
+internal fun ButtonRow(content: @Composable () -> Unit) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -242,7 +237,7 @@ private fun ButtonRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ToolButton(label: String, isPrimary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ToolButton(label: String, isPrimary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val modifier = Modifier.heightIn(min = MinTouchTarget)
     if (isPrimary) {
         Button(onClick = onClick, modifier = modifier, enabled = enabled) { Text(label, maxLines = 1) }
@@ -252,17 +247,6 @@ private fun ToolButton(label: String, isPrimary: Boolean = false, enabled: Boole
 }
 
 @Composable
-private fun Caption(text: String, color: Color = WaifuPalette.TextSecondary) {
+internal fun Caption(text: String, color: Color = WaifuPalette.TextSecondary) {
     Text(text, style = WaifuType.Caption, color = color)
-}
-
-@Composable
-private fun PreviewRow(icon: ImageVector, name: String, description: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = LocalWaifuColors.current.primary, modifier = Modifier.size(22.dp))
-        Column {
-            Text(name, style = WaifuType.Body)
-            Text(description, style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
-        }
-    }
 }

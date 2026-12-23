@@ -13,6 +13,7 @@ import com.phoesai.waifuagent.data.db.WaifuDatabase
 import com.phoesai.waifuagent.data.memory.ImageStore
 import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
+import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
         val waifuRepository = WaifuRepository(database, imageStore)
         val tursoSync = TursoSyncRepository(applicationContext, database, secretStore)
         val reminderScheduler = ReminderScheduler(this)
+        val safetyPolicy = SafetyPolicyRepository(this)
         sttManager = SttManager(this)
         ttsManager = TtsManager(this)
         setContent {
@@ -56,6 +58,8 @@ class MainActivity : ComponentActivity() {
                 sttManager = sttManager,
                 ttsManager = ttsManager,
                 reminderScheduler = reminderScheduler,
+                safetyPolicy = safetyPolicy,
+                isAppInFront = { isInFront },
                 launchAction = launchAction,
                 onTakeLaunchAction = { launchAction.compareAndSet(it, null) },
             )
@@ -67,9 +71,25 @@ class MainActivity : ComponentActivity() {
         WaifuIntents.parse(intent)?.let { launchAction.value = it }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isInFront = true
+    }
+
+    override fun onPause() {
+        isInFront = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
         sttManager.release()
         ttsManager.shutdown()
         super.onDestroy()
+    }
+
+    private companion object {
+        /** Shared by all instances, so an action that outlives one still gets the right answer. */
+        @Volatile
+        var isInFront = false
     }
 }

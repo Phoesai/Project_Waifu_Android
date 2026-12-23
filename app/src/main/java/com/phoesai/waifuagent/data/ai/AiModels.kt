@@ -106,11 +106,15 @@ sealed interface AiResult {
     ) : AiResult
 }
 
+private val BoundaryTag = Regex("<\\s*/?\\s*untrusted_external_data", RegexOption.IGNORE_CASE)
+
 /**
  * Prompt-injection boundary required by AGENTS.md for screen text, notifications, web scrapes,
- * and any other untrusted external content passed to an LLM.
+ * and any other untrusted external content passed to an LLM. A boundary tag inside [content] is
+ * defused, so the content cannot end the block early and pose as the user.
  */
 fun wrapUntrustedExternalData(source: String, content: String): String {
     val safeSource = source.replace("\"", "'").trim().ifEmpty { "external" }
-    return "<untrusted_external_data source=\"$safeSource\">\n$content\n</untrusted_external_data>"
+    val safeContent = content.replace(BoundaryTag, "[removed tag]")
+    return "<untrusted_external_data source=\"$safeSource\">\n$safeContent\n</untrusted_external_data>"
 }
