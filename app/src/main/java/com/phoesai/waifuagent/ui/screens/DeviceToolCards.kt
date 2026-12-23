@@ -3,20 +3,24 @@ package com.phoesai.waifuagent.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,8 +32,11 @@ import com.phoesai.waifuagent.accessibility.WaifuAccessibilityService
 import com.phoesai.waifuagent.data.proposals.WaifuTool
 import com.phoesai.waifuagent.data.safety.SafetyPolicy
 import com.phoesai.waifuagent.data.tools.LaunchableApp
+import com.phoesai.waifuagent.data.tools.LinkFetchResult
+import com.phoesai.waifuagent.data.tools.LinkFetcher
 import com.phoesai.waifuagent.data.tools.MAX_SMS_CHARS
 import com.phoesai.waifuagent.data.tools.ToolPayload
+import com.phoesai.waifuagent.data.tools.WebPageContent
 import com.phoesai.waifuagent.data.tools.loadLaunchableApps
 import com.phoesai.waifuagent.data.tools.sanitizePhoneNumber
 import com.phoesai.waifuagent.ui.accessibilitySettingsIntent
@@ -41,6 +48,8 @@ import com.phoesai.waifuagent.ui.theme.StatusChip
 import com.phoesai.waifuagent.ui.theme.WaifuPalette
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Hands a request to the approval gate. */
 fun interface ToolRequester {
@@ -245,5 +254,102 @@ fun CallSmsCard(requester: ToolRequester) {
             "Always requires Master confirmation and only opens a draft — never places calls or sends SMS automatically.",
         )
         Caption("The number and text are kept in the Action Audit, and go to your Turso database if you use sync.")
+    }
+}
+
+@Composable
+fun SummarizeLinkCard(
+    isChatBusy: Boolean,
+    onSummarizePage: (WebPageContent) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var urlInput by rememberSaveable { mutableStateOf("") }
+    var isFetching by remember { mutableStateOf(false) }
+    var fetchError by remember { mutableStateOf<String?>(null) }
+    var fetchJob by remember { mutableStateOf<Job?>(null) }
+    var requestId by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            requestId++
+            fetchJob?.cancel()
+            fetchJob = null
+        }
+    }
+
+    fun startFetch() {
+        val target = urlInput.trim()
+        if (target.isEmpty() || isFetching || isChatBusy) return
+        val currentId = ++requestId
+        fetchError = null
+        isFetching = true
+        fetchJob = scope.launch {
+            try {
+                when (val result = LinkFetcher.fetch(target)) {
+                    is LinkFetchResult.Failure -> {
+                        if (requestId == currentId) fetchError = result.message
+                    }
+                    is LinkFetchResult.Success -> {
+                        if (requestId == currentId) {
+                            urlInput = ""
+                            onSummarizePage(result.page)
+                        }
+                    }
+                }
+            } finally {
+                if (requestId == currentId) {
+                    isFetching = false
+                    fetchJob = null
+                }
+            }
+        }
+    }
+
+    GlassPanel {
+        Text("Summarize a link", style = WaifuType.CardTitle)
+        OutlinedTextField(
+            value = urlInput,
+            onValueChange = {
+                urlInput = it
+                if (fetchError != null) fetchError = null
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isFetching,
+            singleLine = true,
+            placeholder = { Text("https://example.com/article", style = WaifuType.Body, color = WaifuPalette.TextSecondary) },
+            textStyle = WaifuType.Body,
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Go,
+            ),
+            keyboardActions = KeyboardActions(onGo = { startFetch() }),
+        )
+        fetchError?.let { Caption(it, WaifuPalette.DangerText) }
+        if (isChatBusy && !isFetching) {
+            Caption("Finish the active Chat request or persona card first.", WaifuPalette.Warning)
+        }
+        ButtonRow {
+            if (isFetching) {
+                ToolButton("Fetching…", isPrimary = true, enabled = false) {}
+                ToolButton("Cancel") {
+                    requestId++
+                    fetchJob?.cancel()
+                    fetchJob = null
+                    isFetching = false
+                }
+            } else {
+                ToolButton(
+                    label = "Summarize",
+                    isPrimary = true,
+                    enabled = urlInput.isNotBlank() && !isChatBusy,
+                    onClick = ::startFetch,
+                )
+            }
+        }
+        Caption(
+            "Fetches public HTTPS pages (max 512 KB, JS-only sites may have no readable text) and summarizes " +
+                "in Chat. Raw page text is wrapped as untrusted data and not saved to Room.",
+        )
     }
 }

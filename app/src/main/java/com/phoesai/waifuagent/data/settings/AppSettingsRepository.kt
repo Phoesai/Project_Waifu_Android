@@ -2,6 +2,8 @@ package com.phoesai.waifuagent.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.phoesai.waifuagent.data.ai.AiProvider
+import com.phoesai.waifuagent.data.ai.validateModelId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +20,8 @@ data class AppSettings(
     val voiceLanguage: VoiceLanguage = VoiceLanguage.BURMESE,
     val autoSpeak: Boolean = true,
     val timezone: String = "Asia/Yangon",
+    /** Optional `:free` OpenRouter model slug override; blank uses the built-in default. */
+    val openRouterModelOverride: String = "",
 )
 
 class AppSettingsRepository(context: Context) {
@@ -39,18 +43,30 @@ class AppSettingsRepository(context: Context) {
             .putString(VOICE_LANGUAGE, next.voiceLanguage.tag)
             .putBoolean(AUTO_SPEAK, next.autoSpeak)
             .putString(TIMEZONE, next.timezone)
+            .putString(OPENROUTER_MODEL_OVERRIDE, next.openRouterModelOverride.trim())
             .apply()
     }
 
     private fun load(): AppSettings {
         val defaults = AppSettings()
         val languageTag = prefs.getString(VOICE_LANGUAGE, null)
+        val storedModel = prefs.getString(OPENROUTER_MODEL_OVERRIDE, null)?.trim().orEmpty()
+        val safeModel = if (
+            storedModel.isNotEmpty() &&
+            storedModel.none { it.isWhitespace() } &&
+            validateModelId(AiProvider.OPENROUTER, storedModel) == null
+        ) {
+            storedModel
+        } else {
+            ""
+        }
         return AppSettings(
             activePersonaId = prefs.getString(ACTIVE_PERSONA_ID, null) ?: defaults.activePersonaId,
             personaLocked = prefs.getBoolean(PERSONA_LOCKED, defaults.personaLocked),
             voiceLanguage = VoiceLanguage.entries.firstOrNull { it.tag == languageTag } ?: defaults.voiceLanguage,
             autoSpeak = prefs.getBoolean(AUTO_SPEAK, defaults.autoSpeak),
             timezone = prefs.getString(TIMEZONE, null) ?: defaults.timezone,
+            openRouterModelOverride = safeModel,
         )
     }
 
@@ -60,5 +76,6 @@ class AppSettingsRepository(context: Context) {
         const val VOICE_LANGUAGE = "voice_language"
         const val AUTO_SPEAK = "auto_speak"
         const val TIMEZONE = "timezone"
+        const val OPENROUTER_MODEL_OVERRIDE = "openrouter_model_override"
     }
 }

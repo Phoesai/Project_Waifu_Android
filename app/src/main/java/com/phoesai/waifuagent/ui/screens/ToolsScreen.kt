@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +34,7 @@ import com.phoesai.waifuagent.assist.AssistantRoleHelper
 import com.phoesai.waifuagent.assist.DefaultAssistantStatus
 import com.phoesai.waifuagent.data.db.ActionProposalEntity
 import com.phoesai.waifuagent.data.safety.SafetyPolicy
+import com.phoesai.waifuagent.data.tools.WebPageContent
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.service.OrbState
 import com.phoesai.waifuagent.ui.notificationSettingsIntent
@@ -42,7 +42,6 @@ import com.phoesai.waifuagent.ui.openScreen
 import com.phoesai.waifuagent.ui.overlaySettingsIntent
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.GlassPanel
-import com.phoesai.waifuagent.ui.theme.GlassTint
 import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.ScreenColumn
 import com.phoesai.waifuagent.ui.theme.SectionTitle
@@ -60,7 +59,9 @@ fun ToolsScreen(
     proposals: List<ActionProposalEntity>?,
     timezone: String,
     requester: ToolRequester,
+    isChatBusy: Boolean,
     onSendToChat: (ScreenReadResult.Success) -> Unit,
+    onSummarizePage: (WebPageContent) -> Unit,
     onReviewProposal: (ActionProposalEntity) -> Unit,
     onRejectProposal: (ActionProposalEntity) -> Unit,
     modifier: Modifier = Modifier,
@@ -74,12 +75,9 @@ fun ToolsScreen(
         AccessibilityCard(requester, onSendToChat)
         SectionTitle("SHORTCUTS")
         WebSearchCard()
+        SummarizeLinkCard(isChatBusy = isChatBusy, onSummarizePage = onSummarizePage)
         AppLauncherCard(policy, requester)
         CallSmsCard(requester)
-        GlassPanel(tint = GlassTint.STEEL) {
-            Text("Summarize a link", style = WaifuType.CardTitle)
-            Caption("Optional future helper (out of scope in P1-7)")
-        }
         SectionTitle("ACTION AUDIT")
         ActionAuditSection(proposals, timezone, onReview = onReviewProposal, onReject = onRejectProposal)
     }

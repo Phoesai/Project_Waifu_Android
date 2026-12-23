@@ -44,6 +44,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.data.ai.AiProvider
+import com.phoesai.waifuagent.data.ai.DEFAULT_OPENROUTER_FREE_MODEL
+import com.phoesai.waifuagent.data.ai.validateModelId
 import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretResult
@@ -116,6 +119,7 @@ fun ControlScreen(
                 SecretId.AI_KEYS.forEach { id ->
                     SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
                 }
+                OpenRouterModelField(settings, onSettingsChange)
             }
 
             SectionTitle("TURSO SYNC")
@@ -151,6 +155,93 @@ fun ControlScreen(
             HyperOsChecklist()
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OpenRouterModelField(
+    settings: AppSettings,
+    onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    var draft by remember(settings.openRouterModelOverride) { mutableStateOf(settings.openRouterModelOverride) }
+    var error by remember(settings.openRouterModelOverride) { mutableStateOf<String?>(null) }
+    val effectiveModel = settings.openRouterModelOverride.ifBlank { DEFAULT_OPENROUTER_FREE_MODEL }
+    val trimmed = draft.trim()
+    val isDirty = trimmed != settings.openRouterModelOverride
+
+    fun save() {
+        if (trimmed.isEmpty()) {
+            error = null
+            onSettingsChange { it.copy(openRouterModelOverride = "") }
+            return
+        }
+        val problem = openRouterModelProblem(trimmed)
+        error = problem
+        if (problem == null) {
+            onSettingsChange { it.copy(openRouterModelOverride = trimmed) }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("OpenRouter :free model", style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
+            StatusChip(
+                text = if (settings.openRouterModelOverride.isBlank()) "DEFAULT" else "CUSTOM",
+                tone = if (settings.openRouterModelOverride.isBlank()) ChipTone.NEUTRAL else ChipTone.PERSONA,
+            )
+        }
+        Text(
+            text = "Active: $effectiveModel",
+            style = WaifuType.Caption,
+            color = WaifuPalette.TextSecondary,
+        )
+        OutlinedTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                if (error != null) {
+                    val candidate = it.trim()
+                    error = if (candidate.isEmpty()) null else openRouterModelProblem(candidate)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = WaifuType.Body,
+            label = { Text("openrouter_model_override") },
+            placeholder = { Text(DEFAULT_OPENROUTER_FREE_MODEL, style = WaifuType.Body) },
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
+            ),
+            isError = error != null,
+            supportingText = error?.let { msg -> { Text(msg) } },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Button(
+                onClick = ::save,
+                enabled = isDirty,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text("Save Model", maxLines = 1, softWrap = false) }
+            OutlinedButton(
+                onClick = {
+                    draft = ""
+                    error = null
+                    onSettingsChange { it.copy(openRouterModelOverride = "") }
+                },
+                enabled = settings.openRouterModelOverride.isNotEmpty() || draft.isNotEmpty(),
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text("Reset Default", maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
+private fun openRouterModelProblem(value: String): String? {
+    if (value.any { it.isWhitespace() }) return "Remove spaces or line breaks from the model ID."
+    return validateModelId(AiProvider.OPENROUTER, value)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

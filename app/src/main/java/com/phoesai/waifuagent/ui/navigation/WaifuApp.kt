@@ -256,9 +256,21 @@ fun WaifuApp(
                                     proposals = proposals,
                                     timezone = settings.timezone,
                                     requester = requester,
+                                    isChatBusy = chatController.isSending || chatController.pendingDelegation != null,
                                     onSendToChat = {
                                         chatController.attachScreen(it)
                                         tab = AppTab.CHAT
+                                    },
+                                    onSummarizePage = { page ->
+                                        if (chatController.summarizeWebPage(page, persona, settings)) {
+                                            tab = AppTab.CHAT
+                                        } else {
+                                            Toast.makeText(
+                                                appContext,
+                                                "Finish the current Chat request first.",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     },
                                     onReviewProposal = { activeApprovalId = it.id },
                                     onRejectProposal = { cancelProposal(it.id) },

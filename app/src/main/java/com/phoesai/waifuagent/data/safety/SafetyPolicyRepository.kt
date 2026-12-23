@@ -55,7 +55,7 @@ data class SafetyPolicy(
             pkg.isEmpty() -> BlockDecision.Blocked("The app in front could not be identified.")
             pkg == ownPackage.lowercase() -> BlockDecision.Blocked("Project Waifu does not read or control itself.")
             pkg in SYSTEM_PACKAGES -> BlockDecision.Blocked(
-                "$name is protected: it can show notifications, passwords or the lock screen.",
+                "$name is protected: it can show notifications, passwords, App Lock or permission prompts.",
             )
             userBlockedPackages.any { it.equals(pkg, ignoreCase = true) } ->
                 BlockDecision.Blocked("$name is on your blocked apps list.")
@@ -77,8 +77,13 @@ data class SafetyPolicy(
             "dashlane",
         )
 
-        /** Notifications, the lock screen, and password or biometric settings. */
-        val SYSTEM_PACKAGES = setOf("com.android.systemui", "com.android.settings")
+        /** Notifications, the lock screen, password/biometric settings, and HyperOS security/App Lock. */
+        val SYSTEM_PACKAGES = setOf(
+            "com.android.systemui",
+            "com.android.settings",
+            "com.miui.securitycenter",
+            "com.lbe.security.miui",
+        )
     }
 }
 
