@@ -18,6 +18,8 @@ data class AppSettings(
     val voiceLanguage: VoiceLanguage = VoiceLanguage.BURMESE,
     val autoSpeak: Boolean = true,
     val timezone: String = "Asia/Yangon",
+    /** Optional `:free` model slug overriding DEFAULT_OPENROUTER_FREE_MODEL when non-blank. */
+    val openRouterModelOverride: String = "",
 )
 
 class AppSettingsRepository(context: Context) {
@@ -39,6 +41,7 @@ class AppSettingsRepository(context: Context) {
             .putString(VOICE_LANGUAGE, next.voiceLanguage.tag)
             .putBoolean(AUTO_SPEAK, next.autoSpeak)
             .putString(TIMEZONE, next.timezone)
+            .putString(OPENROUTER_MODEL_OVERRIDE, next.openRouterModelOverride.trim())
             .apply()
     }
 
@@ -51,6 +54,8 @@ class AppSettingsRepository(context: Context) {
             voiceLanguage = VoiceLanguage.entries.firstOrNull { it.tag == languageTag } ?: defaults.voiceLanguage,
             autoSpeak = prefs.getBoolean(AUTO_SPEAK, defaults.autoSpeak),
             timezone = prefs.getString(TIMEZONE, null) ?: defaults.timezone,
+            openRouterModelOverride = prefs.getString(OPENROUTER_MODEL_OVERRIDE, null)?.trim()
+                ?: defaults.openRouterModelOverride,
         )
     }
 
@@ -60,5 +65,6 @@ class AppSettingsRepository(context: Context) {
         const val VOICE_LANGUAGE = "voice_language"
         const val AUTO_SPEAK = "auto_speak"
         const val TIMEZONE = "timezone"
+        const val OPENROUTER_MODEL_OVERRIDE = "openrouter_model_override"
     }
 }

@@ -255,11 +255,15 @@ fun WaifuApp(
                                     policy = policy,
                                     proposals = proposals,
                                     timezone = settings.timezone,
+                                    secretStore = secretStore,
+                                    settings = settings,
+                                    persona = persona,
                                     requester = requester,
                                     onSendToChat = {
                                         chatController.attachScreen(it)
                                         tab = AppTab.CHAT
                                     },
+                                    onOpenControl = { tab = AppTab.CONTROL },
                                     onReviewProposal = { activeApprovalId = it.id },
                                     onRejectProposal = { cancelProposal(it.id) },
                                 )
