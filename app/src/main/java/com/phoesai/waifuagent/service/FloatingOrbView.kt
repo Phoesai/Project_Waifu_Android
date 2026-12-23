@@ -68,7 +68,7 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
     private val pulse = object : Runnable {
         override fun run() {
             invalidate()
-            postDelayed(this, FRAME_MS)
+            if (ValueAnimator.areAnimatorsEnabled()) postDelayed(this, FRAME_MS)
         }
     }
 

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretResult
 import com.phoesai.waifuagent.data.security.SecretStatus
@@ -80,6 +81,8 @@ fun ControlScreen(
     sttManager: SttManager,
     ttsManager: TtsManager,
     pendingSyncCount: Int,
+    safetyPolicy: SafetyPolicyRepository,
+    requester: ToolRequester,
     onPersonaSelected: (WaifuPersona) -> Unit,
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
     onSyncCompleted: () -> Unit,
@@ -140,6 +143,9 @@ fun ControlScreen(
 
             SectionTitle("PERSONA & VOICE")
             PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
+
+            SectionTitle("PERMISSIONS & SAFETY")
+            SafetySection(safetyPolicy, requester)
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
             HyperOsChecklist()
@@ -608,7 +614,7 @@ private val HyperOsItems = listOf(
 private fun HyperOsChecklist() {
     Text(
         text = "Reminders and the Floating Orb need the first three. Turn on the orb and choose the default " +
-            "assistant in TOOLS. \"Allow restricted settings\" is only for Accessibility, which comes in P1-7. " +
+            "assistant in TOOLS. \"Allow restricted settings\" is only for the screen reader in TOOLS. " +
             "The app cannot read these settings, so it shows no status for them. Menu names differ between " +
             "HyperOS versions.",
         style = WaifuType.Caption,

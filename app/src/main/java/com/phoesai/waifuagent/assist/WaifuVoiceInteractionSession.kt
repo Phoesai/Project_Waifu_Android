@@ -29,8 +29,8 @@ class WaifuVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
         hide()
     }
 
-    // Screen reading needs the blocklist and approval gate from P1-7, so anything the system still
-    // delivers is dropped unread. The AssistState variant (Android 10+) ends up here as well.
+    // Screens are only read through "Read Screen Once" in TOOLS, which checks the blocklist, so anything
+    // the system still delivers is dropped unread. The AssistState variant (Android 10+) ends up here as well.
     @Deprecated("Deprecated in Java")
     override fun onHandleAssist(data: Bundle?, structure: AssistStructure?, content: AssistContent?) = Unit
 

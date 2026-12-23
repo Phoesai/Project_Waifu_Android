@@ -29,6 +29,9 @@ interface MemoryDao {
     @Query("SELECT COUNT(*) FROM memory_records WHERE level = 0 AND deleted_at IS NULL")
     suspend fun countLevelZero(): Int
 
+    @Query("SELECT COUNT(*) FROM memory_records WHERE level != 0 AND deleted_at IS NULL")
+    suspend fun countActiveNonZero(): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(record: MemoryRecordEntity)
 
@@ -49,6 +52,16 @@ interface MemoryDao {
         """,
     )
     suspend fun softDeleteNonZero(id: String, deletedAt: String, syncState: String = SYNC_PENDING): Int
+
+    /** Everything except the level 0 invariants. */
+    @Query(
+        """
+        UPDATE memory_records
+        SET deleted_at = :deletedAt, updated_at = :deletedAt, sync_state = 'PENDING'
+        WHERE level != 0 AND deleted_at IS NULL
+        """,
+    )
+    suspend fun softDeleteAllNonZero(deletedAt: String): Int
 
     @Query(
         """
@@ -112,6 +125,9 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE conversation_id = :conversationId AND deleted_at IS NULL ORDER BY created_at ASC")
     suspend fun getActiveMessages(conversationId: String): List<MessageEntity>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE conversation_id = :conversationId AND deleted_at IS NULL")
+    suspend fun countActive(conversationId: String): Int
 
     @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MessageEntity?
@@ -349,6 +365,51 @@ interface DecisionLogDao {
 interface ActionProposalDao {
     @Query("SELECT * FROM action_proposals ORDER BY created_at DESC")
     fun observeAll(): Flow<List<ActionProposalEntity>>
+
+    @Query("SELECT * FROM action_proposals WHERE status = :status ORDER BY created_at DESC")
+    fun observeByStatus(status: String): Flow<List<ActionProposalEntity>>
+
+    /**
+     * Moves a proposal on only if it is still in [expectedStatus], so a double tap, an expiry or a cloud
+     * sync can never make the same proposal run twice. Returns the number of rows changed.
+     */
+    @Query(
+        """
+        UPDATE action_proposals
+        SET status = :status, result_message = :resultMessage, approved_at = :approvedAt,
+            executed_at = :executedAt, verified_at = :verifiedAt, sync_state = :syncState
+        WHERE id = :id AND status = :expectedStatus
+        """,
+    )
+    suspend fun updateStatus(
+        id: String,
+        expectedStatus: String,
+        status: String,
+        resultMessage: String?,
+        approvedAt: String?,
+        executedAt: String?,
+        verifiedAt: String?,
+        syncState: String = SYNC_PENDING,
+    ): Int
+
+    @Query(
+        """
+        UPDATE action_proposals
+        SET status = 'REJECTED', result_message = 'Expired (15 min TTL)', sync_state = 'PENDING'
+        WHERE status = 'PENDING' AND expires_at <= :nowIso
+        """,
+    )
+    suspend fun expireStaleProposals(nowIso: String): Int
+
+    /** The app was closed while these ran, so their real result is unknown. */
+    @Query(
+        """
+        UPDATE action_proposals
+        SET status = 'FAILED', result_message = 'Interrupted: the result was never confirmed.', sync_state = 'PENDING'
+        WHERE status IN ('APPROVED', 'EXECUTING', 'VERIFYING') AND expires_at <= :nowIso
+        """,
+    )
+    suspend fun failInterruptedProposals(nowIso: String): Int
 
     @Query("SELECT * FROM action_proposals WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ActionProposalEntity?

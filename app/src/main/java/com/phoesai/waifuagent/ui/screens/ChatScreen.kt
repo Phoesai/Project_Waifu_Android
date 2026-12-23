@@ -123,11 +123,13 @@ fun ChatScreen(
     onVoiceLanguageChange: (VoiceLanguage) -> Unit,
     onOpenControl: () -> Unit,
     onOpenBrain: () -> Unit,
+    pendingProposalCount: Int,
+    onOpenProposals: () -> Unit,
+    onClearChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val context = LocalContext.current
-    var confirmClear by remember { mutableStateOf(false) }
     var saveMemoryTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedSaveLevel by remember { mutableStateOf(3) }
     val sttState by controller.stt.state.collectAsStateWithLifecycle()
@@ -211,7 +213,7 @@ fun ChatScreen(
                     persona = persona,
                     savedKeyCount = savedKeyCount,
                     hasMessages = controller.messages.isNotEmpty(),
-                    onClearClick = { confirmClear = true },
+                    onClearClick = onClearChat,
                 )
             }
             item(key = "hud") {
@@ -365,11 +367,19 @@ fun ChatScreen(
             )
         }
 
+        controller.attachedScreen?.let { screen ->
+            NoticeBanner(
+                text = "Screen text from ${screen.appLabel} attached (${screen.rawText.length} characters). It is " +
+                    "sent to the AI with your next message and not saved.",
+                onDismiss = { controller.attachScreen(null) },
+            )
+        }
+
         ChatInputBar(
             persona = persona,
             text = controller.inputText,
             isSending = controller.isSending,
-            hasAttachment = controller.attachedImageUri != null,
+            hasAttachment = controller.attachedImageUri != null || controller.attachedScreen != null,
             injectedMemoryCount = controller.injectedMemoryCount,
             voiceLanguage = settings.voiceLanguage,
             isListening = sttState is SttState.Listening,
@@ -386,6 +396,8 @@ fun ChatScreen(
                 imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
             onOpenBrain = onOpenBrain,
+            pendingProposalCount = pendingProposalCount,
+            onOpenProposals = onOpenProposals,
             onSend = { controller.submit(persona, settings) },
             onStop = controller::stopActiveRequest,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 4.dp),
@@ -442,25 +454,6 @@ fun ChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = { saveMemoryTarget = null }) { Text("Cancel") }
-            },
-        )
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Clear chat?") },
-            text = { Text("Soft-deletes all messages from local Room storage and removes copied image attachments.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmClear = false
-                        controller.clearChat()
-                    },
-                ) { Text("Clear", color = WaifuPalette.DangerText) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
             },
         )
     }
@@ -922,6 +915,8 @@ private fun ChatInputBar(
     onTextChange: (String) -> Unit,
     onPickImage: () -> Unit,
     onOpenBrain: () -> Unit,
+    pendingProposalCount: Int,
+    onOpenProposals: () -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1025,49 +1020,27 @@ private fun ChatInputBar(
                 onClick = onToggleLanguage,
                 modifier = Modifier.semantics { contentDescription = "Voice language ${voiceLanguage.tag}, tap to switch" },
             )
-            Row(
-                modifier = Modifier
-                    .clickable(onClick = onOpenBrain)
-                    .heightIn(min = MinTouchTarget),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.Psychology,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "Memory ($injectedMemoryCount)",
-                    style = WaifuType.Caption,
-                    color = colors.primary,
-                    maxLines = 1,
-                )
-            }
-            DisabledRibbonItem(Icons.Rounded.FactCheck, "Proposals · P1-7")
+            RibbonLink(Icons.Rounded.Psychology, "Memory ($injectedMemoryCount)", colors.primary, onOpenBrain)
+            RibbonLink(
+                icon = Icons.Rounded.FactCheck,
+                label = "Proposals ($pendingProposalCount)",
+                color = if (pendingProposalCount > 0) WaifuPalette.Warning else colors.primary,
+                onClick = onOpenProposals,
+            )
         }
     }
 }
 
 @Composable
-private fun DisabledRibbonItem(icon: ImageVector, label: String) {
+private fun RibbonLink(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.semantics { contentDescription = "$label (not available yet)" },
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .heightIn(min = MinTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = WaifuPalette.TextSecondary.copy(alpha = 0.45f),
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            style = WaifuType.Caption,
-            color = WaifuPalette.TextSecondary.copy(alpha = 0.55f),
-            maxLines = 1,
-        )
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(text = label, style = WaifuType.Caption, color = color, maxLines = 1)
     }
 }
