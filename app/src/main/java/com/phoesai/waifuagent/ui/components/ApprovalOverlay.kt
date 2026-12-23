@@ -83,10 +83,11 @@ fun ApprovalOverlay(
     var isStepTwoReady by remember(proposal.id) { mutableStateOf(false) }
 
     LaunchedEffect(proposal.id) {
-        while (secondsLeft > 0) {
-            delay(1_000)
+        while (!proposal.timeLeft().isZero) {
             secondsLeft = proposal.timeLeft().seconds
+            delay(500)
         }
+        secondsLeft = 0
         onExpired()
     }
     LaunchedEffect(isStepTwo) {
