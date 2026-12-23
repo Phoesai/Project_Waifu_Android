@@ -1,5 +1,7 @@
 package com.phoesai.waifuagent.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,7 +45,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +54,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,16 +76,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoesai.waifuagent.data.ai.ChatMessage
 import com.phoesai.waifuagent.data.ai.ImageEncoder
 import com.phoesai.waifuagent.data.ai.MessageRole
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretStatus
 import com.phoesai.waifuagent.data.settings.AppSettings
+import com.phoesai.waifuagent.data.settings.VoiceLanguage
+import com.phoesai.waifuagent.data.voice.SttState
+import com.phoesai.waifuagent.data.voice.TtsAvailability
+import com.phoesai.waifuagent.data.voice.TtsState
+import com.phoesai.waifuagent.data.voice.cleanTextForTts
+import com.phoesai.waifuagent.data.voice.speechLanguageFor
+import com.phoesai.waifuagent.ui.appDetailsIntent
+import com.phoesai.waifuagent.ui.canAskAgain
 import com.phoesai.waifuagent.ui.components.AICoreHUD
 import com.phoesai.waifuagent.ui.components.AICoreState
 import com.phoesai.waifuagent.ui.components.DelegationCard
 import com.phoesai.waifuagent.ui.components.MarkdownText
+import com.phoesai.waifuagent.ui.openScreen
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
@@ -105,6 +119,7 @@ fun ChatScreen(
     secretStatuses: Map<SecretId, SecretStatus>,
     controller: ChatController,
     onPersonaSelected: (WaifuPersona) -> Unit,
+    onVoiceLanguageChange: (VoiceLanguage) -> Unit,
     onOpenControl: () -> Unit,
     onOpenBrain: () -> Unit,
     modifier: Modifier = Modifier,
@@ -114,6 +129,38 @@ fun ChatScreen(
     var confirmClear by remember { mutableStateOf(false) }
     var saveMemoryTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedSaveLevel by remember { mutableStateOf(3) }
+    val sttState by controller.stt.state.collectAsStateWithLifecycle()
+    val partialHasCjk by controller.stt.cjkDetected.collectAsStateWithLifecycle()
+    val ttsState by controller.tts.state.collectAsStateWithLifecycle()
+    val ttsAvailability by controller.tts.availability.collectAsStateWithLifecycle()
+    val hudState = controller.displayHudState(sttState, ttsState)
+    var micDenied by remember { mutableStateOf(false) }
+    var micBlocked by remember { mutableStateOf(false) } // Android will not show its dialog again
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micDenied = !granted
+        micBlocked = !granted && !context.canAskAgain(Manifest.permission.RECORD_AUDIO)
+        if (granted) controller.startListening(settings.voiceLanguage)
+    }
+
+    fun toggleMic() {
+        val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        when {
+            sttState is SttState.Listening -> controller.stt.stop()
+            // Without a speech service this reports "unavailable", so don't ask for the microphone first.
+            hasPermission || !controller.stt.isAvailable() -> {
+                micDenied = false
+                controller.startListening(settings.voiceLanguage)
+            }
+            else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun installVoice() {
+        val problem = controller.tts.openVoiceInstaller(context) ?: return
+        Toast.makeText(context, problem, Toast.LENGTH_LONG).show()
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -126,6 +173,9 @@ fun ChatScreen(
             listState.animateScrollToItem(controller.messages.lastIndex + CHAT_HEADER_ITEM_COUNT)
         }
     }
+
+    // The microphone is only on while this screen can show that it is.
+    DisposableEffect(controller) { onDispose { controller.stt.cancel() } }
 
     val savedKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
 
@@ -146,11 +196,11 @@ fun ChatScreen(
                 )
             }
             item(key = "hud") {
-                AICoreHUD(controller.hudState, persona, orbSize = 132.dp)
+                AICoreHUD(hudState, persona, orbSize = 132.dp)
             }
             item(key = "hud-preview") {
                 HudPreviewStrip(
-                    selected = controller.hudState,
+                    selected = hudState,
                     persona = persona,
                     onSelect = controller::setPreviewHudState,
                 )
@@ -170,6 +220,11 @@ fun ChatScreen(
                     activePersona = persona,
                     showOpenControl = controller.lastErrorMissingKeys && message.role == MessageRole.SYSTEM,
                     onOpenControl = onOpenControl,
+                    isSpeaking = (ttsState as? TtsState.Speaking)?.messageId == message.id,
+                    voiceLanguage = settings.voiceLanguage,
+                    ttsAvailability = ttsAvailability,
+                    onToggleSpeech = { controller.toggleSpeech(message, persona, settings.voiceLanguage) },
+                    onInstallVoice = ::installVoice,
                     onSaveToMemory = {
                         selectedSaveLevel = 3
                         saveMemoryTarget = message
@@ -214,6 +269,53 @@ fun ChatScreen(
             }
         }
 
+        controller.lastCreatedReminder?.let { reminder ->
+            NoticeBanner(
+                text = "Reminder saved: ${reminder.title}",
+                actionLabel = "Undo",
+                onAction = controller::undoCreatedReminder,
+                onDismiss = controller::dismissCreatedReminder,
+            )
+        }
+
+        if (micDenied) {
+            NoticeBanner(
+                text = if (micBlocked) {
+                    "Microphone access is blocked. Allow it in App settings to use voice input."
+                } else {
+                    "Microphone access was denied, so voice input is off."
+                },
+                isError = true,
+                actionLabel = if (micBlocked) "App settings" else null,
+                onAction = {
+                    context.openScreen(context.appDetailsIntent())
+                        ?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                },
+                onDismiss = { micDenied = false },
+            )
+        }
+
+        when (val state = sttState) {
+            is SttState.Error -> NoticeBanner(state.message, isError = true, onDismiss = controller.stt::dismissError)
+            is SttState.Unavailable -> NoticeBanner(state.message, isError = true, onDismiss = controller.stt::dismissError)
+            is SttState.Listening -> ListeningStrip(state.partialText, settings.voiceLanguage, partialHasCjk)
+            SttState.Idle -> Unit
+        }
+
+        (ttsState as? TtsState.Error)?.let { state ->
+            NoticeBanner(state.message, isError = true, onDismiss = controller.tts::dismissError)
+        }
+
+        controller.cjkWarning?.let { warning ->
+            CjkWarningCard(
+                warning = warning,
+                isBusy = controller.isSending,
+                onConvert = { controller.convertDraftToBurmese(persona, settings) },
+                onOpenControl = onOpenControl,
+                onDismiss = controller::dismissCjkWarning,
+            )
+        }
+
         controller.lockedNote?.let { note ->
             Text(
                 text = note,
@@ -248,7 +350,17 @@ fun ChatScreen(
             isSending = controller.isSending,
             hasAttachment = controller.attachedImageUri != null,
             injectedMemoryCount = controller.injectedMemoryCount,
-            onTextChange = { controller.inputText = it },
+            voiceLanguage = settings.voiceLanguage,
+            isListening = sttState is SttState.Listening,
+            micEnabled = !controller.isSending && controller.pendingDelegation == null,
+            onToggleMic = ::toggleMic,
+            onToggleLanguage = {
+                controller.stt.cancel()
+                onVoiceLanguageChange(
+                    if (settings.voiceLanguage == VoiceLanguage.BURMESE) VoiceLanguage.ENGLISH else VoiceLanguage.BURMESE,
+                )
+            },
+            onTextChange = controller::updateDraft,
             onPickImage = {
                 imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
@@ -330,6 +442,107 @@ fun ChatScreen(
                 TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun NoticeBanner(
+    text: String,
+    onDismiss: () -> Unit,
+    isError: Boolean = false,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
+    GlassPanel(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        tint = if (isError) GlassTint.CRIMSON else GlassTint.CYAN,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = text,
+                style = WaifuType.Caption.withBurmeseLineHeight(text),
+                color = if (isError) WaifuPalette.DangerText else WaifuPalette.TextPrimary,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (actionLabel != null) {
+                TextButton(onClick = onAction) { Text(actionLabel, color = WaifuPalette.Warning) }
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(MinTouchTarget)) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Dismiss",
+                    tint = WaifuPalette.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Live transcript. It only shows what the recognizer has really returned so far. */
+@Composable
+private fun ListeningStrip(partialText: String, language: VoiceLanguage, hasCjk: Boolean) {
+    GlassPanel(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = "LISTENING · ${language.tag}",
+            style = WaifuType.HudLabel,
+            color = if (hasCjk) WaifuPalette.Warning else LocalWaifuColors.current.chipText,
+        )
+        Text(
+            text = partialText.ifEmpty { "Speak now. Tap the mic again to finish." },
+            style = WaifuType.Body.withBurmeseLineHeight(partialText),
+            color = if (partialText.isEmpty()) WaifuPalette.TextSecondary else WaifuPalette.TextPrimary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun CjkWarningCard(
+    warning: CjkWarning,
+    isBusy: Boolean,
+    onConvert: () -> Unit,
+    onOpenControl: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GlassPanel(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        tint = GlassTint.GOLD,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = "Your Burmese speech was written in Chinese characters. Check it before you send.",
+            style = WaifuType.Caption,
+            color = WaifuPalette.Warning,
+        )
+        if (warning.error != null) {
+            Text(
+                text = "Not converted: ${warning.error}",
+                style = WaifuType.Caption,
+                color = WaifuPalette.DangerText,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (warning.missingKeys) {
+                TextButton(onClick = onOpenControl) { Text("Open Control") }
+            } else {
+                TextButton(onClick = onConvert, enabled = !isBusy) {
+                    Text(if (isBusy) "Converting…" else "Convert to Burmese")
+                }
+            }
+            TextButton(onClick = onDismiss, enabled = !isBusy) { Text("Dismiss", color = WaifuPalette.TextSecondary) }
+        }
     }
 }
 
@@ -473,6 +686,11 @@ private fun ChatBubble(
     activePersona: WaifuPersona,
     showOpenControl: Boolean,
     onOpenControl: () -> Unit,
+    isSpeaking: Boolean,
+    voiceLanguage: VoiceLanguage,
+    ttsAvailability: Map<VoiceLanguage, TtsAvailability>,
+    onToggleSpeech: () -> Unit,
+    onInstallVoice: () -> Unit,
     onSaveToMemory: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -506,6 +724,10 @@ private fun ChatBubble(
             }
         }
         MessageRole.ASSISTANT -> {
+            val speechLanguage = remember(message.text, voiceLanguage) {
+                speechLanguageFor(cleanTextForTts(message.text), voiceLanguage)
+            }
+            val voiceMissing = ttsAvailability[speechLanguage] is TtsAvailability.MissingVoiceData
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 GlassPanel(
                     modifier = Modifier.widthIn(max = 330.dp),
@@ -539,12 +761,10 @@ private fun ChatBubble(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "TTS arrives in P1-5",
-                            style = WaifuType.Caption,
-                            color = WaifuPalette.TextSecondary.copy(alpha = 0.7f),
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (voiceMissing) {
+                            TextButton(onClick = onInstallVoice) { Text("Install voice (${speechLanguage.tag})") }
+                        }
+                        Spacer(Modifier.weight(1f))
                         IconButton(
                             onClick = onSaveToMemory,
                             modifier = Modifier.size(MinTouchTarget),
@@ -570,17 +790,15 @@ private fun ChatBubble(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        IconButton(
-                            onClick = {},
-                            enabled = false,
-                            modifier = Modifier.size(MinTouchTarget),
-                        ) {
-                            Icon(
-                                Icons.Rounded.VolumeOff,
-                                contentDescription = "Replay TTS arrives in P1-5",
-                                tint = WaifuPalette.TextSecondary.copy(alpha = 0.45f),
-                                modifier = Modifier.size(18.dp),
-                            )
+                        if (!voiceMissing) {
+                            IconButton(onClick = onToggleSpeech, modifier = Modifier.size(MinTouchTarget)) {
+                                Icon(
+                                    if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                    contentDescription = if (isSpeaking) "Stop reading aloud" else "Read reply aloud",
+                                    tint = if (isSpeaking) WaifuPalette.DangerText else msgPersona.chipText,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -590,13 +808,13 @@ private fun ChatBubble(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 GlassPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    tint = GlassTint.CRIMSON,
+                    tint = if (message.isLocalNotice) GlassTint.STEEL else GlassTint.CRIMSON,
                     contentPadding = PaddingValues(12.dp),
                 ) {
                     Text(
-                        text = "${activePersona.displayName} · Error",
+                        text = if (message.isLocalNotice) "On this phone" else "${activePersona.displayName} · Error",
                         style = WaifuType.CardTitle,
-                        color = WaifuPalette.DangerText,
+                        color = if (message.isLocalNotice) WaifuPalette.TextPrimary else WaifuPalette.DangerText,
                     )
                     MarkdownText(markdown = message.text)
                     if (showOpenControl) {
@@ -677,6 +895,11 @@ private fun ChatInputBar(
     isSending: Boolean,
     hasAttachment: Boolean,
     injectedMemoryCount: Int,
+    voiceLanguage: VoiceLanguage,
+    isListening: Boolean,
+    micEnabled: Boolean,
+    onToggleMic: () -> Unit,
+    onToggleLanguage: () -> Unit,
     onTextChange: (String) -> Unit,
     onPickImage: () -> Unit,
     onOpenBrain: () -> Unit,
@@ -712,7 +935,7 @@ private fun ChatInputBar(
                 modifier = Modifier.weight(1f),
                 enabled = !isSending,
                 maxLines = 4,
-                textStyle = WaifuType.Body,
+                textStyle = WaifuType.Body.withBurmeseLineHeight(text),
                 placeholder = {
                     Text(
                         text = "Message ${persona.displayName}…",
@@ -756,15 +979,37 @@ private fun ChatInputBar(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            DisabledRibbonItem(Icons.Rounded.Mic, "Mic · P1-5")
+            IconButton(
+                onClick = onToggleMic,
+                enabled = micEnabled,
+                modifier = Modifier
+                    .size(MinTouchTarget)
+                    .background(if (isListening) colors.chipBg else Color.Transparent, CircleShape),
+            ) {
+                Icon(
+                    if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                    contentDescription = if (isListening) "Finish voice input" else "Start voice input",
+                    tint = when {
+                        !micEnabled -> WaifuPalette.TextSecondary.copy(alpha = 0.4f)
+                        isListening -> colors.chipText
+                        else -> colors.primary
+                    },
+                )
+            }
+            ChoiceChip(
+                label = voiceLanguage.tag,
+                selected = true,
+                onClick = onToggleLanguage,
+                modifier = Modifier.semantics { contentDescription = "Voice language ${voiceLanguage.tag}, tap to switch" },
+            )
             Row(
                 modifier = Modifier
                     .clickable(onClick = onOpenBrain)
-                    .padding(vertical = 2.dp),
+                    .heightIn(min = MinTouchTarget),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
@@ -782,7 +1027,6 @@ private fun ChatInputBar(
                 )
             }
             DisabledRibbonItem(Icons.Rounded.FactCheck, "Proposals · P1-7")
-            Spacer(Modifier.weight(1f))
         }
     }
 }

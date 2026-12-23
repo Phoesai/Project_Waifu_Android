@@ -9,13 +9,19 @@ import androidx.activity.enableEdgeToEdge
 import com.phoesai.waifuagent.data.db.WaifuDatabase
 import com.phoesai.waifuagent.data.memory.ImageStore
 import com.phoesai.waifuagent.data.memory.WaifuRepository
+import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
+import com.phoesai.waifuagent.data.voice.SttManager
+import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.ui.navigation.WaifuApp
 
 /** Entry point: opens the 5-tab shell. Insets are handled inside [WaifuApp]. */
 class MainActivity : ComponentActivity() {
+    private lateinit var sttManager: SttManager
+    private lateinit var ttsManager: TtsManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The UI is always dark. The default "auto" style would draw dark icons on it whenever the
@@ -29,6 +35,25 @@ class MainActivity : ComponentActivity() {
         val imageStore = ImageStore(applicationContext)
         val waifuRepository = WaifuRepository(database, imageStore)
         val tursoSync = TursoSyncRepository(applicationContext, database, secretStore)
-        setContent { WaifuApp(settingsRepository, secretStore, waifuRepository, tursoSync) }
+        val reminderScheduler = ReminderScheduler(this)
+        sttManager = SttManager(this)
+        ttsManager = TtsManager(this)
+        setContent {
+            WaifuApp(
+                settingsRepository = settingsRepository,
+                secretStore = secretStore,
+                repository = waifuRepository,
+                tursoSync = tursoSync,
+                sttManager = sttManager,
+                ttsManager = ttsManager,
+                reminderScheduler = reminderScheduler,
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        sttManager.release()
+        ttsManager.shutdown()
+        super.onDestroy()
     }
 }

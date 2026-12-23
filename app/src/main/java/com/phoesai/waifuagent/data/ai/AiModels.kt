@@ -19,6 +19,8 @@ data class ChatMessage(
     val modelUsed: String? = null,
     val fallbackNotes: List<String> = emptyList(),
     val timestampMillis: Long = System.currentTimeMillis(),
+    /** SYSTEM message reporting the real result of an on-device action; other SYSTEM messages are errors. */
+    val isLocalNotice: Boolean = false,
 )
 
 /**

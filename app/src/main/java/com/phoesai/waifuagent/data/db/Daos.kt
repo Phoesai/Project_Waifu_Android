@@ -253,6 +253,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ReminderEntity?
 
+    @Query("SELECT * FROM reminders WHERE deleted_at IS NULL AND completed = 0 AND reminder_time > :nowIso ORDER BY reminder_time ASC")
+    suspend fun getActiveFutureReminders(nowIso: String): List<ReminderEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(reminder: ReminderEntity)
 
