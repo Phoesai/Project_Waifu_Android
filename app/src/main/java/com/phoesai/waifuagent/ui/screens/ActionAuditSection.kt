@@ -16,6 +16,7 @@ import com.phoesai.waifuagent.data.db.ActionProposalEntity
 import com.phoesai.waifuagent.data.proposals.ProposalStatus
 import com.phoesai.waifuagent.data.proposals.effectiveRisk
 import com.phoesai.waifuagent.data.proposals.timeLeft
+import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.ui.components.RiskChip
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.GlassPanel
@@ -26,7 +27,6 @@ import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
@@ -108,9 +108,10 @@ private fun AuditRow(proposal: ActionProposalEntity, timezone: String, onReview:
     }
 }
 
-private fun localTime(isoUtc: String, timezone: String): String =
-    try {
-        AuditTime.format(Instant.parse(isoUtc).atZone(ZoneId.of(timezone)))
+private fun localTime(isoUtc: String, timezone: String): String {
+    return try {
+        AuditTime.format(Instant.parse(isoUtc).atZone(ReminderTimes.zoneOf(timezone)))
     } catch (e: DateTimeParseException) {
         isoUtc
     }
+}

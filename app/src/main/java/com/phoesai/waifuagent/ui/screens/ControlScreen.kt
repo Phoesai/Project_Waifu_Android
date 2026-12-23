@@ -44,6 +44,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.data.ai.AiProvider
+import com.phoesai.waifuagent.data.ai.DEFAULT_OPENROUTER_FREE_MODEL
+import com.phoesai.waifuagent.data.ai.validateModelId
 import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretResult
@@ -109,13 +112,18 @@ fun ControlScreen(
             GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Text(
                     text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
-                        "readable. Used directly by Chat (Gemini → Groq → OpenRouter). No standalone ping button yet.",
+                        "readable. Used by Chat and Tools link summary (Gemini → Groq → OpenRouter). " +
+                        "No standalone ping button yet.",
                     style = WaifuType.Caption,
                     color = WaifuPalette.TextSecondary,
                 )
                 SecretId.AI_KEYS.forEach { id ->
                     SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
                 }
+                OpenRouterModelField(
+                    savedOverride = settings.openRouterModelOverride,
+                    onSave = { nextSlug -> onSettingsChange { it.copy(openRouterModelOverride = nextSlug) } },
+                )
             }
 
             SectionTitle("TURSO SYNC")
@@ -149,6 +157,81 @@ fun ControlScreen(
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
             HyperOsChecklist()
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OpenRouterModelField(
+    savedOverride: String,
+    onSave: (String) -> Unit,
+) {
+    var draft by remember(savedOverride) { mutableStateOf(savedOverride) }
+    var problem by remember(savedOverride) { mutableStateOf<String?>(null) }
+    val trimmed = draft.trim()
+    val effectiveModel = savedOverride.ifBlank { DEFAULT_OPENROUTER_FREE_MODEL }
+    val validationError = if (trimmed.isEmpty()) null else validateModelId(AiProvider.OPENROUTER, trimmed)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("OpenRouter :free model override", style = WaifuType.CardTitle)
+        StatusChip(
+            text = "ACTIVE: $effectiveModel",
+            tone = if (savedOverride.isNotBlank()) ChipTone.PERSONA else ChipTone.NEUTRAL,
+        )
+        Text(
+            text = "Optional. Leave blank to use the default ($DEFAULT_OPENROUTER_FREE_MODEL). Only :free slugs are allowed.",
+            style = WaifuType.Caption,
+            color = WaifuPalette.TextSecondary,
+        )
+        OutlinedTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                if (problem != null) {
+                    val next = it.trim()
+                    problem = if (next.isEmpty()) null else validateModelId(AiProvider.OPENROUTER, next)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = WaifuType.Body,
+            label = { Text("openrouter_model_override") },
+            placeholder = { Text(DEFAULT_OPENROUTER_FREE_MODEL, style = WaifuType.Body) },
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
+            ),
+            isError = problem != null,
+            supportingText = problem?.let { { Text(it) } },
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Button(
+                onClick = {
+                    val err = validationError
+                    if (err != null) {
+                        problem = err
+                    } else {
+                        problem = null
+                        onSave(trimmed)
+                    }
+                },
+                enabled = trimmed != savedOverride,
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text("Save Model", maxLines = 1, softWrap = false) }
+            OutlinedButton(
+                onClick = {
+                    draft = ""
+                    problem = null
+                    if (savedOverride.isNotEmpty()) onSave("")
+                },
+                enabled = savedOverride.isNotEmpty() || draft.isNotEmpty(),
+                modifier = Modifier.heightIn(min = MinTouchTarget),
+            ) { Text("Reset Default", maxLines = 1, softWrap = false) }
         }
     }
 }

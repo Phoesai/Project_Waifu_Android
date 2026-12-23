@@ -315,6 +315,7 @@ class ChatController(
                     settings = settings,
                     history = emptyList(),
                     userText = CONVERT_PROMPT + wrapUntrustedExternalData("speech_transcript", source),
+                    openRouterModelOverride = settings.openRouterModelOverride.ifBlank { null },
                 )
                 if (activeRequestId != requestId) return@launch
                 when (result) {
@@ -719,6 +720,7 @@ class ChatController(
                     history = historySnapshot,
                     userText = aiPrompt,
                     attachedImage = encodedImage,
+                    openRouterModelOverride = settings.openRouterModelOverride.ifBlank { null },
                     memoryContext = memSlice.text,
                     pendingTasksContext = tasksSlice,
                     onTryingProvider = { _, isFallback ->
