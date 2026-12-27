@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Project Waifu"
-include(":app")
+include(":app", ":core")
