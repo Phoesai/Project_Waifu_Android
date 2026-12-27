@@ -218,11 +218,12 @@ class FloatingOrbService : Service(), FloatingOrbView.Callbacks {
         val menu = FloatingOrbMenu(
             context = windowContext,
             persona = currentPersona(),
+            isRightEdge = placement.isRightEdge,
             actions = listOf(
-                "Chat" to { openApp(AppTab.CHAT) },
-                "Mic" to { openApp(AppTab.CHAT, triggerVoice = true) },
-                "Tasks" to { openApp(AppTab.ASSISTANT) },
-                "Stop" to { stopSelf() },
+                CapsuleArcItem("Chat", CapsuleArcTone.PRIMARY) { openApp(AppTab.CHAT) },
+                CapsuleArcItem("Mic", CapsuleArcTone.PLAIN) { openApp(AppTab.CHAT, triggerVoice = true) },
+                CapsuleArcItem("Tasks", CapsuleArcTone.PLAIN) { openApp(AppTab.ASSISTANT) },
+                CapsuleArcItem("Hide", CapsuleArcTone.QUIET) { stopSelf() },
             ),
             onOutsideTouch = { event -> if (!isOnOrb(event)) closeMenu() },
         )

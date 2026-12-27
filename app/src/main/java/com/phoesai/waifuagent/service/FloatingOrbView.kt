@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
@@ -294,47 +295,116 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
     }
 }
 
-/** Compact glass bar with the quick actions, shown next to the orb. */
+/** Tone styling for a quick-action shortcut in the capsule arc, matching My_AI_Waifu's ArcTone. */
+enum class CapsuleArcTone {
+    PRIMARY,
+    PLAIN,
+    QUIET,
+}
+
+/** A single shortcut item rendered inside [FloatingOrbMenu]. */
+data class CapsuleArcItem(
+    val label: String,
+    val tone: CapsuleArcTone = CapsuleArcTone.PLAIN,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Compact vertical arc shortcut menu inspired by `My_AI_Waifu`'s `CapsuleArc`:
+ * stacks pill-shaped glass buttons aligned toward the docked screen edge, with a staggered
+ * decelerate entrance animation (respecting `ValueAnimator.areAnimatorsEnabled()`).
+ * Plain Android Views — zero Compose overlay overhead.
+ */
 @SuppressLint("ViewConstructor")
 class FloatingOrbMenu(
     context: Context,
     persona: WaifuPersona,
-    actions: List<Pair<String, () -> Unit>>,
+    isRightEdge: Boolean,
+    actions: List<CapsuleArcItem>,
     private val onOutsideTouch: (MotionEvent) -> Unit,
 ) : LinearLayout(context) {
 
+    private val decelerate = DecelerateInterpolator()
+
     init {
-        orientation = HORIZONTAL
-        val padding = dp(4f).roundToInt()
-        setPadding(padding, padding, padding, padding)
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(persona.surface.toArgb().withAlpha(0xF2), persona.bg.toArgb().withAlpha(0xF2)),
-        ).apply {
-            cornerRadius = dp(18f)
-            setStroke(dp(1f).roundToInt(), persona.chipBorder.toArgb().withAlpha(0x99))
-        }
-        actions.forEach { (label, onClick) ->
-            addView(
-                TextView(context).apply {
-                    text = label
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    minWidth = dp(52f).roundToInt()
-                    minHeight = dp(48f).roundToInt()
-                    setPadding(padding * 2, 0, padding * 2, 0)
-                    setTextColor(persona.chipText.toArgb())
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    val mask = GradientDrawable().apply {
-                        cornerRadius = dp(14f)
-                        setColor(Color.WHITE)
-                    }
-                    background = RippleDrawable(
-                        ColorStateList.valueOf(persona.primaryAccent.toArgb().withAlpha(0x66)), null, mask,
-                    )
-                    setOnClickListener { onClick() }
-                },
-            )
+        orientation = VERTICAL
+        gravity = if (isRightEdge) Gravity.END else Gravity.START
+        val pad = dp(4f).roundToInt()
+        setPadding(pad, pad, pad, pad)
+        clipChildren = false
+        clipToPadding = false
+
+        val gap = dp(6f).roundToInt()
+        val accent = persona.primaryAccent.toArgb()
+        val surface = persona.surface.toArgb()
+        val bg = persona.bg.toArgb()
+        val chipBorder = persona.chipBorder.toArgb()
+        val chipText = persona.chipText.toArgb()
+
+        actions.forEachIndexed { index, item ->
+            val bgColor = when (item.tone) {
+                CapsuleArcTone.PRIMARY -> accent.withAlpha(0xEE)
+                CapsuleArcTone.PLAIN -> surface.withAlpha(0xF0)
+                CapsuleArcTone.QUIET -> bg.withAlpha(0xD8)
+            }
+            val fgColor = when (item.tone) {
+                CapsuleArcTone.PRIMARY -> Color.BLACK
+                CapsuleArcTone.PLAIN -> chipText
+                CapsuleArcTone.QUIET -> chipText.withAlpha(0xB3)
+            }
+            val strokeColor = when (item.tone) {
+                CapsuleArcTone.PRIMARY -> accent
+                CapsuleArcTone.PLAIN -> chipBorder.withAlpha(0xAA)
+                CapsuleArcTone.QUIET -> chipBorder.withAlpha(0x55)
+            }
+
+            val pill = TextView(context).apply {
+                text = item.label
+                gravity = Gravity.CENTER
+                maxLines = 1
+                minWidth = dp(76f).roundToInt()
+                minHeight = dp(40f).roundToInt()
+                setPadding(dp(14f).roundToInt(), dp(6f).roundToInt(), dp(14f).roundToInt(), dp(6f).roundToInt())
+                setTextColor(fgColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                paint.isFakeBoldText = item.tone == CapsuleArcTone.PRIMARY
+                contentDescription = item.label
+
+                val shape = GradientDrawable().apply {
+                    cornerRadius = dp(20f)
+                    setColor(bgColor)
+                    setStroke(dp(1f).roundToInt(), strokeColor)
+                }
+                val mask = GradientDrawable().apply {
+                    cornerRadius = dp(20f)
+                    setColor(Color.WHITE)
+                }
+                background = RippleDrawable(
+                    ColorStateList.valueOf(accent.withAlpha(0x66)), shape, mask,
+                )
+                setOnClickListener { item.onClick() }
+            }
+
+            val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                if (index > 0) topMargin = gap
+            }
+            addView(pill, lp)
+
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                pill.alpha = 0f
+                pill.scaleX = ARC_FROM_SCALE
+                pill.scaleY = ARC_FROM_SCALE
+                pill.translationX = if (isRightEdge) dp(12f) else -dp(12f)
+                pill.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(0f)
+                    .setStartDelay(index * ARC_STAGGER_MS)
+                    .setDuration(ARC_IN_MS)
+                    .setInterpolator(decelerate)
+                    .start()
+            }
         }
     }
 
@@ -345,5 +415,11 @@ class FloatingOrbMenu(
             return true
         }
         return super.onTouchEvent(event)
+    }
+
+    private companion object {
+        const val ARC_IN_MS = 220L
+        const val ARC_STAGGER_MS = 26L
+        const val ARC_FROM_SCALE = 0.65f
     }
 }
