@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Rect
@@ -25,6 +26,7 @@ import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -34,7 +36,11 @@ private fun View.dp(value: Float): Float =
 
 private fun Int.withAlpha(alpha: Int): Int = Color.argb(alpha, Color.red(this), Color.green(this), Color.blue(this))
 
-/** The draggable orb: dark glass, a persona-coloured ring, and a slow glow. Plain Canvas, no Compose. */
+/**
+ * The draggable Floating 3D Cube HUD: dark glass, a dashed orbital ring, rotating isometric 3D cube,
+ * and a pulsing core dot reflecting the honest [HologramState]. Plain Canvas, no Compose overhead.
+ * Ported from `My_AI_Waifu`'s `FloatingCubeHud`.
+ */
 @SuppressLint("ViewConstructor") // only ever created by FloatingOrbService
 class FloatingOrbView(context: Context, persona: WaifuPersona, private val callbacks: Callbacks) : View(context) {
 
@@ -55,8 +61,23 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val orbitalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
+    }
+    private val edgeFrontPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val edgeBackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val centerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    private val projectedX = FloatArray(8)
+    private val projectedY = FloatArray(8)
 
     var persona: WaifuPersona = persona
         set(value) {
@@ -65,7 +86,15 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
             invalidate()
         }
 
-    private val pulse = object : Runnable {
+    var hologramState: HologramState = HologramState.STANDBY
+        set(value) {
+            if (field == value) return
+            field = value
+            updatePaints()
+            invalidate()
+        }
+
+    private val tick = object : Runnable {
         override fun run() {
             invalidate()
             if (ValueAnimator.areAnimatorsEnabled()) postDelayed(this, FRAME_MS)
@@ -73,28 +102,54 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
     }
 
     init {
-        contentDescription = "Project Waifu quick menu"
+        contentDescription = "Project Waifu Floating Cube HUD"
         setOnClickListener { callbacks.onOrbTap() }
     }
+
+    private fun coreColorForState(): Int = when (hologramState) {
+        HologramState.STANDBY -> persona.primaryAccent.toArgb()
+        HologramState.LISTENING -> COLOR_LISTENING
+        HologramState.THINKING -> persona.secondaryAccent.toArgb()
+        HologramState.SPEAKING -> COLOR_SPEAKING
+    }
+
+    private fun rotationPeriodMs(): Long = when (hologramState) {
+        HologramState.STANDBY -> 12_000L
+        HologramState.LISTENING -> 4_500L
+        HologramState.THINKING -> 2_800L
+        HologramState.SPEAKING -> 3_800L
+    }
+
+    private fun pulsePeriodMs(): Long = if (hologramState == HologramState.STANDBY) 1_800L else 600L
 
     private fun updatePaints() {
         if (width == 0 || height == 0) return
         val center = width / 2f
+        val stateColor = coreColorForState()
+        val accent = persona.primaryAccent.toArgb()
+        val highlight = persona.secondaryAccent.toArgb()
+
         fillPaint.shader = RadialGradient(
             center, center, center,
-            persona.surface.toArgb().withAlpha(0xD9), persona.bg.toArgb().withAlpha(0xE6),
+            persona.surface.toArgb().withAlpha(0xEB),
+            persona.bg.toArgb().withAlpha(0xF2),
             Shader.TileMode.CLAMP,
         )
         corePaint.shader = RadialGradient(
-            center, center, center * 0.42f,
-            intArrayOf(persona.secondaryAccent.toArgb(), persona.glow.toArgb().withAlpha(0x66), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.45f, 1f),
+            center, center, center * 0.55f,
+            intArrayOf(stateColor.withAlpha(0x38), Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP,
         )
-        glowPaint.color = persona.glow.toArgb()
-        glowPaint.strokeWidth = dp(5f)
-        ringPaint.color = persona.primaryAccent.toArgb()
-        ringPaint.strokeWidth = dp(2f)
+        borderPaint.color = stateColor.withAlpha(0xB3)
+        borderPaint.strokeWidth = dp(1.5f)
+        orbitalPaint.color = stateColor.withAlpha(0x59)
+        orbitalPaint.strokeWidth = dp(1f)
+        edgeBackPaint.color = highlight.withAlpha(0xE6)
+        edgeBackPaint.strokeWidth = dp(1.5f)
+        edgeFrontPaint.color = accent.withAlpha(0xF2)
+        edgeFrontPaint.strokeWidth = dp(1.5f)
+        centerDotPaint.color = stateColor.withAlpha(0xF2)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -107,39 +162,77 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
     }
 
     override fun onDraw(canvas: Canvas) {
-        val center = width / 2f
-        val ringRadius = center - dp(4f)
-        val phase = if (ValueAnimator.areAnimatorsEnabled()) {
-            val turn = (SystemClock.uptimeMillis() % PULSE_MS) / PULSE_MS.toFloat()
-            (sin(turn * 2 * PI).toFloat() + 1f) / 2f
+        val cx = width / 2f
+        val cy = height / 2f
+        val minDim = minOf(width, height).toFloat()
+        val outerRadius = minDim / 2f - dp(2f)
+        val cubeRadius = minDim * 0.27f
+
+        val now = SystemClock.uptimeMillis()
+        val angle = if (ValueAnimator.areAnimatorsEnabled()) {
+            ((now % rotationPeriodMs()) / rotationPeriodMs().toFloat()) * (2f * PI.toFloat())
         } else {
-            0.5f
+            STATIC_ANGLE
         }
-        glowPaint.alpha = (45 + 75 * phase).roundToInt()
-        canvas.drawCircle(center, center, ringRadius, fillPaint)
-        canvas.drawCircle(center, center, center * 0.42f, corePaint)
-        canvas.drawCircle(center, center, ringRadius, glowPaint)
-        canvas.drawCircle(center, center, ringRadius, ringPaint)
+        val pulse = if (ValueAnimator.areAnimatorsEnabled()) {
+            val turn = (now % pulsePeriodMs()) / pulsePeriodMs().toFloat()
+            0.7f + 0.3f * ((sin(turn * 2 * PI).toFloat() + 1f) / 2f)
+        } else {
+            0.85f
+        }
+
+        // Background disc, halo, orbital ring, and border
+        canvas.drawCircle(cx, cy, outerRadius, fillPaint)
+        canvas.drawCircle(cx, cy, minDim * 0.55f, corePaint)
+        canvas.drawCircle(cx, cy, minDim * 0.42f, orbitalPaint)
+        canvas.drawCircle(cx, cy, outerRadius, borderPaint)
+
+        // Project 3D isometric cube vertices
+        val cosA = cos(angle)
+        val sinA = sin(angle)
+        val cosT = cos(TILT_X)
+        val sinT = sin(TILT_X)
+        for (i in 0 until 8) {
+            val vx = CUBE_VERTICES[i][0]
+            val vy = CUBE_VERTICES[i][1]
+            val vz = CUBE_VERTICES[i][2]
+            val x1 = vx * cosA - vz * sinA
+            val z1 = vx * sinA + vz * cosA
+            val y1 = vy * cosT - z1 * sinT
+            projectedX[i] = cx + x1 * cubeRadius
+            projectedY[i] = cy + y1 * cubeRadius
+        }
+
+        // Draw cube edges (first 4 back/top edges in highlight, remaining in accent)
+        for (i in CUBE_EDGES.indices) {
+            val a = CUBE_EDGES[i][0]
+            val b = CUBE_EDGES[i][1]
+            val paint = if (i < 4) edgeBackPaint else edgeFrontPaint
+            canvas.drawLine(projectedX[a], projectedY[a], projectedX[b], projectedY[b], paint)
+        }
+
+        // Pulsing center core dot reflecting honest HologramState
+        canvas.drawCircle(cx, cy, cubeRadius * 0.22f * pulse, centerDotPaint)
     }
 
-    private fun startPulse() {
-        removeCallbacks(pulse)
-        if (ValueAnimator.areAnimatorsEnabled()) post(pulse)
+    private fun startAnimation() {
+        removeCallbacks(tick)
+        if (ValueAnimator.areAnimatorsEnabled()) post(tick)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        startPulse()
+        startAnimation()
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(pulse)
+        removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
 
     override fun onScreenStateChanged(screenState: Int) {
         super.onScreenStateChanged(screenState)
-        if (screenState == SCREEN_STATE_ON) startPulse() else removeCallbacks(pulse)
+        if (screenState == SCREEN_STATE_ON) startAnimation() else removeCallbacks(tick)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
@@ -177,7 +270,27 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
 
     private companion object {
         const val FRAME_MS = 33L // about 30 fps
-        const val PULSE_MS = 3_200L
+        const val TILT_X = 0.48f
+        const val STATIC_ANGLE = 0.55f
+        const val COLOR_LISTENING = 0xFF10B981.toInt() // Emerald
+        const val COLOR_SPEAKING = 0xFFF43F5E.toInt() // Crimson
+
+        val CUBE_VERTICES = arrayOf(
+            floatArrayOf(-1f, -1f, -1f),
+            floatArrayOf(1f, -1f, -1f),
+            floatArrayOf(1f, 1f, -1f),
+            floatArrayOf(-1f, 1f, -1f),
+            floatArrayOf(-1f, -1f, 1f),
+            floatArrayOf(1f, -1f, 1f),
+            floatArrayOf(1f, 1f, 1f),
+            floatArrayOf(-1f, 1f, 1f),
+        )
+
+        val CUBE_EDGES = arrayOf(
+            intArrayOf(0, 1), intArrayOf(1, 2), intArrayOf(2, 3), intArrayOf(3, 0),
+            intArrayOf(4, 5), intArrayOf(5, 6), intArrayOf(6, 7), intArrayOf(7, 4),
+            intArrayOf(0, 4), intArrayOf(1, 5), intArrayOf(2, 6), intArrayOf(3, 7),
+        )
     }
 }
 
