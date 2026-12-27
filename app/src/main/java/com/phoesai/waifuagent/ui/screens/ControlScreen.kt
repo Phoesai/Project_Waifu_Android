@@ -1,5 +1,6 @@
 package com.phoesai.waifuagent.ui.screens
 
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -156,7 +157,7 @@ fun ControlScreen(
             SafetySection(safetyPolicy, requester)
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
-            HyperOsChecklist()
+            HyperOsChecklist(persona = persona)
         }
     }
 }
@@ -667,54 +668,37 @@ private fun SettingSwitch(title: String, caption: String, checked: Boolean, onCh
     }
 }
 
-private class ChecklistItem(val title: String, val steps: String, val why: String)
-
-private val HyperOsItems = listOf(
-    ChecklistItem(
-        title = "Autostart",
-        steps = "App info > Autostart > on",
-        why = "Lets reminders come back after a restart.",
-    ),
-    ChecklistItem(
-        title = "Battery Saver: No restrictions",
-        steps = "App info > Battery saver > No restrictions",
-        why = "Stops HyperOS from freezing the app in the background.",
-    ),
-    ChecklistItem(
-        title = "Recent Apps Lock",
-        steps = "Recent apps > long-press this app's card > lock icon",
-        why = "Keeps the app running when you clear recent apps.",
-    ),
-    ChecklistItem(
-        title = "Allow restricted settings",
-        steps = "App info > top-right menu > Allow restricted settings",
-        why = "Android 13+ blocks Accessibility for apps installed from an APK. The menu item only shows up " +
-            "after Android has blocked it once.",
-    ),
-)
-
 @Composable
-private fun HyperOsChecklist() {
+private fun HyperOsChecklist(persona: WaifuPersona) {
+    val context = LocalContext.current
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var accessibilityEnabled by remember { mutableStateOf(false) }
+
+    LifecycleResumeEffect(context) {
+        overlayGranted = Settings.canDrawOverlays(context)
+        val enabledServices = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ).orEmpty()
+        }.getOrDefault("")
+        accessibilityEnabled = enabledServices.contains(context.packageName, ignoreCase = true)
+        onPauseOrDispose { }
+    }
+
     Text(
-        text = "Reminders and the Floating Orb need the first three. Turn on the orb and choose the default " +
-            "assistant in TOOLS. \"Allow restricted settings\" is only for the screen reader in TOOLS. " +
-            "The app cannot read these settings, so it shows no status for them. Menu names differ between " +
-            "HyperOS versions.",
+        text = "Tap any item to open the matching Android / HyperOS settings page. Overlay and Accessibility " +
+            "update live when you return; HyperOS-specific toggles remain marked MANUAL because Android does " +
+            "not expose their state to apps.",
         style = WaifuType.Caption,
         color = WaifuPalette.TextSecondary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
-    HyperOsItems.forEach { item ->
-        GlassPanel(tint = GlassTint.STEEL, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(item.title, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
-                StatusChip("MANUAL")
-            }
-            Text(item.steps, style = WaifuType.Body)
-            Text(item.why, style = WaifuType.Caption, color = WaifuPalette.TextSecondary)
-        }
-    }
+    HyperOsSetupChecklist(
+        steps = defaultHyperOsChecklistSteps(
+            overlayPermissionGranted = overlayGranted,
+            accessibilityEnabled = accessibilityEnabled,
+        ),
+        persona = persona,
+    )
 }
