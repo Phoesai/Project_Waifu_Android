@@ -90,6 +90,18 @@
                 android:value="User-enabled floating assistant launcher orb overlay for quick access to chat, foreground voice input, and tasks." />
         </service>
 
+        <!-- Quick Settings tile to toggle Floating HUD Orb from HyperOS / Android shade. -->
+        <service
+            android:name=".service.WaifuOrbTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_reminder"
+            android:label="@string/qs_tile_orb_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Reads visible text once per tap in TOOLS. No gestures, no screenshots, no background reading. -->
         <service
             android:name=".accessibility.WaifuAccessibilityService"
