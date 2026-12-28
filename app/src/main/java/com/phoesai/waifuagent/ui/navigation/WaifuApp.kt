@@ -452,11 +452,36 @@ fun WaifuApp(
                             activeOverlay = null
                         },
                     )
-                    OverlayRoute.BRAIN_GRAPH -> BrainGraphScreen(
-                        nodes = emptyList(),
-                        persona = persona,
-                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
-                    )
+                    OverlayRoute.BRAIN_GRAPH -> {
+                        val memories by remember(repository) {
+                            repository.observeMemories(levelFilter = null, query = "")
+                        }.collectAsStateWithLifecycle(initialValue = emptyList())
+                        val knowledge by remember(repository) {
+                            repository.observeKnowledge(query = "")
+                        }.collectAsStateWithLifecycle(initialValue = emptyList())
+                        val decisions by remember(repository) {
+                            repository.observeDecisions(query = "")
+                        }.collectAsStateWithLifecycle(initialValue = emptyList())
+                        val tasks by remember(repository) {
+                            repository.observeTasks(statusFilter = null)
+                        }.collectAsStateWithLifecycle(initialValue = emptyList())
+                        val graphNodes = remember(memories, knowledge, decisions, tasks) {
+                            mapBrainGraphNodes(memories, knowledge, decisions, tasks)
+                        }
+                        BrainGraphScreen(
+                            nodes = graphNodes,
+                            persona = persona,
+                            onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                            onAddNote = {
+                                activeOverlay = null
+                                tab = AppTab.BRAIN
+                            },
+                            onAddDecision = {
+                                activeOverlay = null
+                                tab = AppTab.BRAIN
+                            },
+                        )
+                    }
                     OverlayRoute.BACKUP_DATA -> BackupDataScreen(
                         persona = persona,
                         onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
