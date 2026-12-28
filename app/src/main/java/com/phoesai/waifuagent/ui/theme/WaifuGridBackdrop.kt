@@ -32,6 +32,8 @@ fun WaifuGridBackdrop(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stepPx = gridSpacing.toPx().coerceAtLeast(1f)
+
+            // Subtle corner radial glows (top-left primary, bottom-right secondary)
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(gridColor.copy(alpha = 0.14f), Color.Transparent),
@@ -46,6 +48,8 @@ fun WaifuGridBackdrop(
                     radius = size.maxDimension * 0.50f,
                 ),
             )
+
+            // Vertical & horizontal cyber grid lines (~8% primary opacity)
             val lineColor = gridColor.copy(alpha = 0.08f)
             val stroke = 1.dp.toPx()
             var x = 0f
