@@ -63,6 +63,7 @@ import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BackupDataScreen
 import com.phoesai.waifuagent.ui.screens.BrainGraphScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
+import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.screens.BrowserStartScreen
 import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
