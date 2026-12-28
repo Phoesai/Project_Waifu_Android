@@ -32,21 +32,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val ModalSurface = Color(0xFF0B1120)
-private val ModalBorderLight = Color(0x33FFFFFF)
-private val ModalInkPrimary = Color(0xFFF1F5F9)
-private val ModalInkSecondary = Color(0xFF94A3B8)
-private val ModalInkMuted = Color(0xFF64748B)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 /**
  * `New project` Shared-File Workspace Modal (Frontend Backlog — Task F2.2).
  *
- * Self-contained OLED dark (`#0B1120`) dialog with zero dependencies on unmerged theme PRs
- * so CI compiles cleanly on `main`:
- * - Explains that chats in a project share one set of files.
- * - Single-line project name input (`e.g. "Home budget"`).
- * - Equal-width `Cancel` and `Save` buttons (`Save` enabled when name is non-blank).
+ * Uses shared [WaifuThemeTokens] and [Modifier.liquidGlass] for unified Cyber OLED styling.
  */
 @Composable
 fun NewProjectDialog(
@@ -63,15 +55,13 @@ fun NewProjectDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(ModalSurface)
-                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
+                .liquidGlass(accentColor = accent, cornerRadius = 24.dp)
                 .padding(horizontal = 22.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
                 text = "New project",
-                color = ModalInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -80,7 +70,7 @@ fun NewProjectDialog(
                 text = "Chats in a project share one set of files: what one chat downloads or " +
                     "creates, the next can pick up right away. Good for things you finish over " +
                     "several sittings.",
-                color = ModalInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
@@ -93,7 +83,7 @@ fun NewProjectDialog(
                     .background(Color.White.copy(alpha = 0.06f))
                     .border(
                         1.dp,
-                        if (canSave) accent.copy(alpha = 0.65f) else ModalBorderLight,
+                        if (canSave) accent.copy(alpha = 0.65f) else WaifuThemeTokens.GlassBorderLight,
                         RoundedCornerShape(14.dp),
                     )
                     .padding(horizontal = 14.dp),
@@ -102,7 +92,7 @@ fun NewProjectDialog(
                 if (projectName.isEmpty()) {
                     Text(
                         text = "Project name, e.g. \"Home budget\"",
-                        color = ModalInkMuted,
+                        color = WaifuThemeTokens.InkMuted,
                         fontSize = 14.sp,
                     )
                 }
@@ -110,7 +100,7 @@ fun NewProjectDialog(
                     value = projectName,
                     onValueChange = { projectName = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = ModalInkPrimary, fontSize = 15.sp),
+                    textStyle = TextStyle(color = WaifuThemeTokens.InkPrimary, fontSize = 15.sp),
                     cursorBrush = SolidColor(accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = {
@@ -130,13 +120,13 @@ fun NewProjectDialog(
                         .height(46.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, ModalBorderLight.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .border(1.dp, WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Cancel",
-                        color = ModalInkPrimary,
+                        color = WaifuThemeTokens.InkPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -150,7 +140,7 @@ fun NewProjectDialog(
                         .background(if (canSave) accent else Color.White.copy(alpha = 0.04f))
                         .border(
                             1.dp,
-                            if (canSave) accent else ModalBorderLight.copy(alpha = 0.35f),
+                            if (canSave) accent else WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.35f),
                             RoundedCornerShape(14.dp),
                         )
                         .clickable(enabled = canSave) { onSave(projectName.trim()) },
@@ -158,7 +148,7 @@ fun NewProjectDialog(
                 ) {
                     Text(
                         text = "Save",
-                        color = if (canSave) Color.Black else ModalInkMuted,
+                        color = if (canSave) Color.Black else WaifuThemeTokens.InkMuted,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
