@@ -111,6 +111,8 @@ fun WaifuApp(
     var tab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var activeOverlay by rememberSaveable { mutableStateOf<OverlayRoute?>(null) }
     var showNewProjectDialog by rememberSaveable { mutableStateOf(false) }
+    var showTelegramPairingDialog by rememberSaveable { mutableStateOf(false) }
+    var telegramPairingError by rememberSaveable { mutableStateOf<String?>(null) }
     var drawerSearchQuery by rememberSaveable { mutableStateOf("") }
     var browserQuery by rememberSaveable { mutableStateOf("") }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
