@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,11 +52,27 @@ import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
+import com.phoesai.waifuagent.ui.components.NewProjectDialog
+import com.phoesai.waifuagent.ui.components.WaifuSideDrawer
+import com.phoesai.waifuagent.ui.screens.AboutScreen
+import com.phoesai.waifuagent.ui.screens.AdvancedSettingsScreen
+import com.phoesai.waifuagent.ui.screens.AiCallsAnswerScreen
+import com.phoesai.waifuagent.ui.screens.AiCallsDialScreen
+import com.phoesai.waifuagent.ui.screens.AiCallsTab
 import com.phoesai.waifuagent.ui.screens.AssistantScreen
+import com.phoesai.waifuagent.ui.screens.BackupDataScreen
+import com.phoesai.waifuagent.ui.screens.BrainGraphScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
+import com.phoesai.waifuagent.ui.screens.BrowserStartScreen
 import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
 import com.phoesai.waifuagent.ui.screens.ControlScreen
+import com.phoesai.waifuagent.ui.screens.FilesManagerScreen
+import com.phoesai.waifuagent.ui.screens.MessagingChannelsScreen
+import com.phoesai.waifuagent.ui.screens.PhoneSettingsScreen
+import com.phoesai.waifuagent.ui.screens.ScheduledTaskComposerScreen
+import com.phoesai.waifuagent.ui.screens.SettingsTreeScreen
+import com.phoesai.waifuagent.ui.screens.TeachMeOnceScreen
 import com.phoesai.waifuagent.ui.screens.ToolRequester
 import com.phoesai.waifuagent.ui.screens.ToolsScreen
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
@@ -64,7 +83,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** App shell: persona theme, header, the selected tab, and the bottom bar. */
+/** App shell: persona theme, side drawer, header, selected tab, overlays, and bottom bar. */
 @Composable
 fun WaifuApp(
     settingsRepository: AppSettingsRepository,
@@ -83,6 +102,11 @@ fun WaifuApp(
     val secretStatuses by secretStore.statuses.collectAsStateWithLifecycle()
     val pendingSyncCount by repository.observePendingSyncCount().collectAsStateWithLifecycle(initialValue = 0)
     var tab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
+    var activeOverlay by rememberSaveable { mutableStateOf<OverlayRoute?>(null) }
+    var showNewProjectDialog by rememberSaveable { mutableStateOf(false) }
+    var drawerSearchQuery by rememberSaveable { mutableStateOf("") }
+    var browserQuery by rememberSaveable { mutableStateOf("") }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val tabStates = rememberSaveableStateHolder()
     val persona = WaifuPersona.fromId(settings.activePersonaId)
     val appScope = rememberCoroutineScope()
@@ -184,6 +208,7 @@ fun WaifuApp(
         val action = pendingLaunch ?: return@LaunchedEffect
         lifecycle.withResumed {
             if (onTakeLaunchAction(action)) {
+                activeOverlay = null
                 tab = action.tab
                 if (action.isVoiceStillWanted()) chatController.triggerVoiceFromAssist()
             }
@@ -191,103 +216,273 @@ fun WaifuApp(
     }
 
     LaunchedEffect(secretStore) { secretStore.refresh() }
-    BackHandler(enabled = tab != AppTab.CHAT) { tab = AppTab.CHAT }
+
+    val closeDrawer: () -> Unit = { appScope.launch { drawerState.close() } }
+    val openOverlay: (OverlayRoute) -> Unit = { route ->
+        closeDrawer()
+        activeOverlay = route
+    }
+
+    BackHandler(enabled = activeOverlay != null || drawerState.isOpen || tab != AppTab.CHAT) {
+        when {
+            activeOverlay != null -> activeOverlay = null
+            drawerState.isOpen -> closeDrawer()
+            tab != AppTab.CHAT -> tab = AppTab.CHAT
+        }
+    }
 
     ProjectWaifuTheme(persona) {
-        WaifuBackdrop {
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                topBar = { WaifuHeader(tab, persona, secretStatuses, onPersonaSelected = selectPersona) },
-                bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
-            ) { barPadding ->
-                // The bars already cover the system bars, so what is left for safeDrawingPadding()
-                // is the keyboard: focused fields stay visible above it.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(barPadding)
-                        .consumeWindowInsets(barPadding)
-                        .safeDrawingPadding(),
-                ) {
-                    tabStates.SaveableStateProvider(tab.name) {
-                        when (tab) {
-                            AppTab.CHAT -> ChatScreen(
-                                persona = persona,
-                                settings = settings,
-                                secretStatuses = secretStatuses,
-                                controller = chatController,
-                                onPersonaSelected = selectPersona,
-                                onVoiceLanguageChange = { next -> updateSettings { it.copy(voiceLanguage = next) } },
-                                onOpenControl = { tab = AppTab.CONTROL },
-                                onOpenBrain = { tab = AppTab.BRAIN },
-                                pendingProposalCount = pendingProposals.size,
-                                onOpenProposals = {
-                                    val only = pendingProposals.singleOrNull()
-                                    if (only != null) activeApprovalId = only.id else tab = AppTab.TOOLS
-                                },
-                                onClearChat = {
-                                    requester.request(
-                                        tool = WaifuTool.CLEAR_CHAT,
-                                        title = "Clear the whole chat",
-                                        description = "Deletes all messages of all personas and their copied images. " +
-                                            "This cannot be undone.",
-                                        payload = "{}",
-                                    )
-                                },
-                            )
-                            AppTab.ASSISTANT -> AssistantScreen(
-                                repository = repository,
-                                reminderScheduler = reminderScheduler,
-                                settings = settings,
-                                persona = persona,
-                            )
-                            AppTab.BRAIN -> BrainScreen(
-                                repository = repository,
-                                tursoSync = tursoSync,
-                                activePersona = persona,
-                                onSyncCompleted = onSyncCompleted,
-                            )
-                            AppTab.TOOLS -> {
-                                val proposals by remember(repository) { repository.observeActionProposals() }
-                                    .collectAsStateWithLifecycle(initialValue = null)
-                                ToolsScreen(
-                                    policy = policy,
-                                    proposals = proposals,
-                                    timezone = settings.timezone,
-                                    secretStore = secretStore,
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = activeOverlay == null,
+            drawerContent = {
+                WaifuSideDrawer(
+                    persona = persona,
+                    searchQuery = drawerSearchQuery,
+                    onSearchQueryChange = { drawerSearchQuery = it },
+                    settingsHasAlert = pendingProposals.isNotEmpty(),
+                    onNewChatClick = {
+                        closeDrawer()
+                        activeOverlay = null
+                        tab = AppTab.CHAT
+                    },
+                    onItemClick = { item ->
+                        when (item.id) {
+                            "channels" -> openOverlay(OverlayRoute.MESSAGING_CHANNELS)
+                            "browser" -> openOverlay(OverlayRoute.BROWSER)
+                            "saved_tasks" -> {
+                                closeDrawer()
+                                activeOverlay = null
+                                tab = AppTab.TOOLS
+                            }
+                            "scheduled_tasks" -> openOverlay(OverlayRoute.SCHEDULED_TASK_COMPOSER)
+                            "files" -> openOverlay(OverlayRoute.FILES_MANAGER)
+                            "assistant" -> {
+                                closeDrawer()
+                                activeOverlay = null
+                                tab = AppTab.ASSISTANT
+                            }
+                            "new_project" -> {
+                                closeDrawer()
+                                showNewProjectDialog = true
+                            }
+                            else -> closeDrawer()
+                        }
+                    },
+                    onSettingsClick = { openOverlay(OverlayRoute.SETTINGS_TREE) },
+                )
+            },
+        ) {
+            WaifuBackdrop {
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    topBar = { WaifuHeader(tab, persona, secretStatuses, onPersonaSelected = selectPersona) },
+                    bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
+                ) { barPadding ->
+                    // The bars already cover the system bars, so what is left for safeDrawingPadding()
+                    // is the keyboard: focused fields stay visible above it.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(barPadding)
+                            .consumeWindowInsets(barPadding)
+                            .safeDrawingPadding(),
+                    ) {
+                        tabStates.SaveableStateProvider(tab.name) {
+                            when (tab) {
+                                AppTab.CHAT -> ChatScreen(
+                                    persona = persona,
+                                    settings = settings,
+                                    secretStatuses = secretStatuses,
+                                    controller = chatController,
+                                    onPersonaSelected = selectPersona,
+                                    onVoiceLanguageChange = { next -> updateSettings { it.copy(voiceLanguage = next) } },
+                                    onOpenControl = { tab = AppTab.CONTROL },
+                                    onOpenBrain = { tab = AppTab.BRAIN },
+                                    pendingProposalCount = pendingProposals.size,
+                                    onOpenProposals = {
+                                        val only = pendingProposals.singleOrNull()
+                                        if (only != null) activeApprovalId = only.id else tab = AppTab.TOOLS
+                                    },
+                                    onClearChat = {
+                                        requester.request(
+                                            tool = WaifuTool.CLEAR_CHAT,
+                                            title = "Clear the whole chat",
+                                            description = "Deletes all messages of all personas and their copied images. " +
+                                                "This cannot be undone.",
+                                            payload = "{}",
+                                        )
+                                    },
+                                )
+                                AppTab.ASSISTANT -> AssistantScreen(
+                                    repository = repository,
+                                    reminderScheduler = reminderScheduler,
                                     settings = settings,
                                     persona = persona,
+                                )
+                                AppTab.BRAIN -> BrainScreen(
+                                    repository = repository,
+                                    tursoSync = tursoSync,
+                                    activePersona = persona,
+                                    onSyncCompleted = onSyncCompleted,
+                                )
+                                AppTab.TOOLS -> {
+                                    val proposals by remember(repository) { repository.observeActionProposals() }
+                                        .collectAsStateWithLifecycle(initialValue = null)
+                                    ToolsScreen(
+                                        policy = policy,
+                                        proposals = proposals,
+                                        timezone = settings.timezone,
+                                        secretStore = secretStore,
+                                        settings = settings,
+                                        persona = persona,
+                                        requester = requester,
+                                        onSendToChat = {
+                                            chatController.attachScreen(it)
+                                            tab = AppTab.CHAT
+                                        },
+                                        onOpenControl = { tab = AppTab.CONTROL },
+                                        onReviewProposal = { activeApprovalId = it.id },
+                                        onRejectProposal = { cancelProposal(it.id) },
+                                    )
+                                }
+                                AppTab.CONTROL -> ControlScreen(
+                                    settings = settings,
+                                    persona = persona,
+                                    secretStore = secretStore,
+                                    secretStatuses = secretStatuses,
+                                    tursoSync = tursoSync,
+                                    sttManager = sttManager,
+                                    ttsManager = ttsManager,
+                                    pendingSyncCount = pendingSyncCount,
+                                    safetyPolicy = safetyPolicy,
                                     requester = requester,
-                                    onSendToChat = {
-                                        chatController.attachScreen(it)
-                                        tab = AppTab.CHAT
-                                    },
-                                    onOpenControl = { tab = AppTab.CONTROL },
-                                    onReviewProposal = { activeApprovalId = it.id },
-                                    onRejectProposal = { cancelProposal(it.id) },
+                                    onPersonaSelected = selectPersona,
+                                    onSettingsChange = updateSettings,
+                                    onSyncCompleted = onSyncCompleted,
                                 )
                             }
-                            AppTab.CONTROL -> ControlScreen(
-                                settings = settings,
-                                persona = persona,
-                                secretStore = secretStore,
-                                secretStatuses = secretStatuses,
-                                tursoSync = tursoSync,
-                                sttManager = sttManager,
-                                ttsManager = ttsManager,
-                                pendingSyncCount = pendingSyncCount,
-                                safetyPolicy = safetyPolicy,
-                                requester = requester,
-                                onPersonaSelected = selectPersona,
-                                onSettingsChange = updateSettings,
-                                onSyncCompleted = onSyncCompleted,
-                            )
                         }
                     }
                 }
             }
         }
+
+        activeOverlay?.let { route ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding(),
+            ) {
+                when (route) {
+                    OverlayRoute.SETTINGS_TREE -> SettingsTreeScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = null },
+                        onItemClick = { item ->
+                            when (item.id) {
+                                "messaging" -> activeOverlay = OverlayRoute.MESSAGING_CHANNELS
+                                "calls" -> activeOverlay = OverlayRoute.AI_CALLS_ANSWER
+                                "memory" -> activeOverlay = OverlayRoute.BRAIN_GRAPH
+                                "backup" -> activeOverlay = OverlayRoute.BACKUP_DATA
+                                "advanced" -> activeOverlay = OverlayRoute.ADVANCED
+                                "about" -> activeOverlay = OverlayRoute.ABOUT
+                                "models", "voice", "notifications", "appearance", "privacy" -> {
+                                    activeOverlay = null
+                                    tab = AppTab.CONTROL
+                                }
+                                else -> activeOverlay = null
+                            }
+                        },
+                    )
+                    OverlayRoute.MESSAGING_CHANNELS -> MessagingChannelsScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                    )
+                    OverlayRoute.BROWSER -> BrowserStartScreen(
+                        persona = persona,
+                        query = browserQuery,
+                        onQueryChange = { browserQuery = it },
+                        onSubmitQuery = { query ->
+                            Toast.makeText(appContext, "Opening: $query", Toast.LENGTH_SHORT).show()
+                        },
+                        onBack = { activeOverlay = null },
+                    )
+                    OverlayRoute.SCHEDULED_TASK_COMPOSER -> ScheduledTaskComposerScreen(
+                        persona = persona,
+                        onClose = { activeOverlay = null },
+                        onSave = { draft ->
+                            Toast.makeText(appContext, "Saved draft: ${draft.prompt.take(32)}", Toast.LENGTH_SHORT).show()
+                            activeOverlay = null
+                        },
+                    )
+                    OverlayRoute.FILES_MANAGER -> FilesManagerScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = null },
+                    )
+                    OverlayRoute.AI_CALLS_ANSWER -> AiCallsAnswerScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                        onSettingsClick = { activeOverlay = OverlayRoute.PHONE_SETTINGS },
+                        onTabSelected = { callsTab ->
+                            if (callsTab == AiCallsTab.DIAL) activeOverlay = OverlayRoute.AI_CALLS_DIAL
+                        },
+                    )
+                    OverlayRoute.AI_CALLS_DIAL -> AiCallsDialScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                        onSettingsClick = { activeOverlay = OverlayRoute.PHONE_SETTINGS },
+                        onTabSelected = { tabName ->
+                            if (tabName == "Answer") activeOverlay = OverlayRoute.AI_CALLS_ANSWER
+                        },
+                        onReviewCallTask = { draft ->
+                            Toast.makeText(appContext, "Review gate ready for ${draft.phoneNumber}", Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    OverlayRoute.PHONE_SETTINGS -> PhoneSettingsScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.AI_CALLS_ANSWER },
+                    )
+                    OverlayRoute.TEACH_ME_ONCE -> TeachMeOnceScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = null },
+                        onStartDemonstration = { goal ->
+                            Toast.makeText(appContext, "Ready to learn: $goal", Toast.LENGTH_SHORT).show()
+                            activeOverlay = null
+                        },
+                    )
+                    OverlayRoute.BRAIN_GRAPH -> BrainGraphScreen(
+                        nodes = emptyList(),
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                    )
+                    OverlayRoute.BACKUP_DATA -> BackupDataScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                    )
+                    OverlayRoute.ADVANCED -> AdvancedSettingsScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                    )
+                    OverlayRoute.ABOUT -> AboutScreen(
+                        persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                    )
+                }
+            }
+        }
+
+        if (showNewProjectDialog) {
+            NewProjectDialog(
+                persona = persona,
+                onDismiss = { showNewProjectDialog = false },
+                onSave = { name ->
+                    Toast.makeText(appContext, "Project created: $name", Toast.LENGTH_SHORT).show()
+                    showNewProjectDialog = false
+                },
+            )
+        }
+
         activeApproval?.let { proposal ->
             ApprovalOverlay(
                 proposal = proposal,
