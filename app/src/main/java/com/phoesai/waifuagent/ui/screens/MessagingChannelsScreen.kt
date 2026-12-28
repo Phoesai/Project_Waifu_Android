@@ -35,17 +35,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val ChannelOledBg = Color(0xFF05070D)
-private val ChannelSurfaceGlass = Color(0xCC0B1120)
-private val ChannelBorderLight = Color(0x33FFFFFF)
-private val ChannelInkPrimary = Color(0xFFF1F5F9)
-private val ChannelInkSecondary = Color(0xFF94A3B8)
-private val ChannelInkMuted = Color(0xFF64748B)
-private val ChannelSuccess = Color(0xFF10B981)
-private val ChannelWarning = Color(0xFFF59E0B)
-private val ChannelDanger = Color(0xFFF43F5E)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 /**
  * Honest connection status for a messaging channel row.
@@ -79,7 +72,7 @@ fun defaultMessagingChannels(
     MessagingChannelItem(
         id = "telegram",
         name = "Telegram",
-        description = "Control ${"Project Waifu"} via private Telegram bot DMs",
+        description = "Control Project Waifu via private Telegram bot DMs",
         status = telegramStatus,
         icon = Icons.Rounded.Send,
         errorDetail = telegramError,
@@ -89,7 +82,7 @@ fun defaultMessagingChannels(
 /**
  * Honest Messaging Channel Status List (Frontend Backlog — Task F1.3).
  *
- * Self-contained with zero dependencies on unmerged theme PRs so CI builds cleanly on `main`.
+ * Uses shared [WaifuGridBackdrop], [WaifuThemeTokens], and [Modifier.liquidGlass].
  */
 @Composable
 fun MessagingChannelsScreen(
@@ -101,87 +94,86 @@ fun MessagingChannelsScreen(
 ) {
     val accent = persona.primaryAccent
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ChannelOledBg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Top bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = ChannelInkPrimary,
-                )
-            }
-            Text(
-                text = "Messaging channels",
-                color = ChannelInkPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-
-        // Subtitle
-        Text(
-            text = "Connect a remote messaging channel to message ${persona.displayName} and run " +
-                "approved tasks from another device. Remote commands never bypass P4+ confirmation gates.",
-            color = ChannelInkSecondary,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-
-        Spacer(Modifier.height(2.dp))
-
-        // Section label
-        Text(
-            text = "PLATFORMS",
-            color = accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-
-        // Channels card
+    WaifuGridBackdrop(modifier = modifier, primaryGlow = accent) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(ChannelSurfaceGlass)
-                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            channels.forEachIndexed { index, item ->
-                ChannelStatusRow(
-                    item = item,
-                    accent = accent,
-                    onClick = { onChannelClick(item) },
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = WaifuThemeTokens.InkPrimary,
+                    )
+                }
+                Text(
+                    text = "Messaging channels",
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                if (index < channels.lastIndex) {
-                    HorizontalDivider(color = ChannelBorderLight.copy(alpha = 0.25f))
+            }
+
+            // Subtitle
+            Text(
+                text = "Connect a remote messaging channel to message ${persona.displayName} and run " +
+                    "approved tasks from another device. Remote commands never bypass P4+ confirmation gates.",
+                color = WaifuThemeTokens.InkSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+
+            Spacer(Modifier.height(2.dp))
+
+            // Section label
+            Text(
+                text = "PLATFORMS",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+
+            // Channels card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 14.dp),
+            ) {
+                channels.forEachIndexed { index, item ->
+                    ChannelStatusRow(
+                        item = item,
+                        accent = accent,
+                        onClick = { onChannelClick(item) },
+                    )
+                    if (index < channels.lastIndex) {
+                        HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                    }
                 }
             }
-        }
 
-        // Honest owner-lock note
-        Text(
-            text = "Owner-only lock: only messages from your bound owner ID are accepted. " +
-                "Anyone else is ignored.",
-            color = ChannelInkMuted,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+            // Honest owner-lock note
+            Text(
+                text = "Owner-only lock: only messages from your bound owner ID are accepted. " +
+                    "Anyone else is ignored.",
+                color = WaifuThemeTokens.InkMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 
@@ -192,11 +184,11 @@ private fun ChannelStatusRow(
     onClick: () -> Unit,
 ) {
     val statusColor = when (item.status) {
-        ChannelUiStatus.CONNECTED -> ChannelSuccess
-        ChannelUiStatus.CONNECTING -> ChannelWarning
-        ChannelUiStatus.NOT_PAIRED -> ChannelInkSecondary
-        ChannelUiStatus.NOT_CONNECTED -> ChannelInkMuted
-        ChannelUiStatus.FAILED -> ChannelDanger
+        ChannelUiStatus.CONNECTED -> WaifuThemeTokens.Success
+        ChannelUiStatus.CONNECTING -> WaifuThemeTokens.Warning
+        ChannelUiStatus.NOT_PAIRED -> WaifuThemeTokens.InkSecondary
+        ChannelUiStatus.NOT_CONNECTED -> WaifuThemeTokens.InkMuted
+        ChannelUiStatus.FAILED -> WaifuThemeTokens.CrimsonPrimary
     }
 
     Row(
@@ -224,20 +216,20 @@ private fun ChannelStatusRow(
         ) {
             Text(
                 text = item.name,
-                color = ChannelInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = item.description,
-                color = ChannelInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
             )
             if (!item.errorDetail.isNullOrBlank()) {
                 Text(
                     text = item.errorDetail,
-                    color = ChannelDanger,
+                    color = WaifuThemeTokens.CrimsonPrimary,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                 )
@@ -262,7 +254,7 @@ private fun ChannelStatusRow(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = ChannelInkMuted,
+                tint = WaifuThemeTokens.InkMuted,
                 modifier = Modifier.size(18.dp),
             )
         }
