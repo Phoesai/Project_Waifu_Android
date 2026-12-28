@@ -13,12 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Lightweight static Cyber OLED (`#05070D`) grid backdrop with subtle cyan/gold/persona
- * radial corner glows — matches the `PROJECT WAIFU // LIFEOS` & `BRAIN` SVG Graph vibe.
- *
- * Zero animation loops, zero per-frame allocations, and zero extra dependencies.
- */
 @Composable
 fun WaifuGridBackdrop(
     modifier: Modifier = Modifier,

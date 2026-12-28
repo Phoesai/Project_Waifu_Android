@@ -10,10 +10,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Liquid Glass Card / Panel Modifier (OLED Dark + Specular 1.dp Border).
- * Ported from `Phoesai/My_AI_Waifu`'s `WaifuThemeModifiers.kt` using [WaifuThemeTokens].
- */
 fun Modifier.liquidGlass(
     accentColor: Color = WaifuThemeTokens.CyanPrimary,
     cornerRadius: Dp = GlassTokens.Radius,
