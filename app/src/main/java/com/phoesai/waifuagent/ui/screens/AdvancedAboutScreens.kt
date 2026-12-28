@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -44,20 +43,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val SysOledBg = Color(0xFF05070D)
-private val SysSurfaceGlass = Color(0xCC0B1120)
-private val SysBorderLight = Color(0x33FFFFFF)
-private val SysInkPrimary = Color(0xFFF1F5F9)
-private val SysInkSecondary = Color(0xFF94A3B8)
-private val SysInkMuted = Color(0xFF64748B)
-private val SysDanger = Color(0xFFF43F5E)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 /**
  * `AdvancedSettingsScreen` — Diagnostics, Logs & Experimental Controls (Task F3.5).
  *
- * Self-contained with zero dependencies on unmerged theme PRs so CI builds cleanly on `main`.
+ * Uses shared [WaifuGridBackdrop], [WaifuThemeTokens], and [Modifier.liquidGlass].
  */
 @Composable
 fun AdvancedSettingsScreen(
@@ -74,115 +68,110 @@ fun AdvancedSettingsScreen(
 ) {
     val accent = persona.primaryAccent
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SysOledBg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Top bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+    WaifuGridBackdrop(modifier = modifier, primaryGlow = accent) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = SysInkPrimary,
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = WaifuThemeTokens.InkPrimary,
+                    )
+                }
+                Text(
+                    text = "Advanced",
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-            Text(
-                text = "Advanced",
-                color = SysInkPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
 
-        // Diagnostics & Logs section
-        SectionHeader(text = "DIAGNOSTICS & LOGS", accent = accent)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SysSurfaceGlass)
-                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-        ) {
-            AdvancedToggleRow(
-                icon = Icons.Rounded.BugReport,
-                title = "Verbose debug logging",
-                subtitle = "Writes detailed runtime events locally. Disable after troubleshooting.",
-                checked = verboseLoggingEnabled,
-                onCheckedChange = onVerboseLoggingChange,
-                accent = accent,
-            )
-            HorizontalDivider(color = SysBorderLight.copy(alpha = 0.25f))
-            AdvancedActionRow(
-                icon = Icons.Rounded.Terminal,
-                title = "View runtime logs",
-                subtitle = "Inspect recent local diagnostic entries.",
-                accent = accent,
-                onClick = onViewLogsClick,
-            )
-            HorizontalDivider(color = SysBorderLight.copy(alpha = 0.25f))
-            AdvancedActionRow(
-                icon = Icons.Rounded.Description,
-                title = "Export diagnostic report",
-                subtitle = "Saves a local snapshot without API keys or passwords.",
-                accent = accent,
-                onClick = onExportDiagnosticsClick,
-            )
-        }
+            // Diagnostics & Logs section
+            SectionHeader(text = "DIAGNOSTICS & LOGS", accent = accent)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp),
+            ) {
+                AdvancedToggleRow(
+                    icon = Icons.Rounded.BugReport,
+                    title = "Verbose debug logging",
+                    subtitle = "Writes detailed runtime events locally. Disable after troubleshooting.",
+                    checked = verboseLoggingEnabled,
+                    onCheckedChange = onVerboseLoggingChange,
+                    accent = accent,
+                )
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                AdvancedActionRow(
+                    icon = Icons.Rounded.Terminal,
+                    title = "View runtime logs",
+                    subtitle = "Inspect recent local diagnostic entries.",
+                    accent = accent,
+                    onClick = onViewLogsClick,
+                )
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                AdvancedActionRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Export diagnostic report",
+                    subtitle = "Saves a local snapshot without API keys or passwords.",
+                    accent = accent,
+                    onClick = onExportDiagnosticsClick,
+                )
+            }
 
-        // Experimental section
-        SectionHeader(text = "EXPERIMENTAL", accent = accent)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SysSurfaceGlass)
-                .border(1.dp, SysBorderLight.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
-        ) {
-            AdvancedToggleRow(
-                icon = Icons.Rounded.DeveloperMode,
-                title = "Enable preview features",
-                subtitle = "Unlock in-progress UI and agent behaviors before release.",
-                checked = experimentalFlagsEnabled,
-                onCheckedChange = onExperimentalFlagsChange,
-                accent = accent,
-            )
-        }
+            // Experimental section
+            SectionHeader(text = "EXPERIMENTAL", accent = accent)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp),
+            ) {
+                AdvancedToggleRow(
+                    icon = Icons.Rounded.DeveloperMode,
+                    title = "Enable preview features",
+                    subtitle = "Unlock in-progress UI and agent behaviors before release.",
+                    checked = experimentalFlagsEnabled,
+                    onCheckedChange = onExperimentalFlagsChange,
+                    accent = accent,
+                )
+            }
 
-        // Maintenance section
-        SectionHeader(text = "MAINTENANCE", accent = SysDanger)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SysSurfaceGlass)
-                .border(1.dp, SysDanger.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-        ) {
-            AdvancedActionRow(
-                icon = Icons.Rounded.DeleteOutline,
-                title = "Clear temporary cache",
-                subtitle = "Removes cached files only. Your chats and keys stay intact.",
-                accent = SysDanger,
-                onClick = onClearCacheClick,
-            )
-        }
+            // Maintenance section
+            SectionHeader(text = "MAINTENANCE", accent = WaifuThemeTokens.CrimsonPrimary)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = WaifuThemeTokens.CrimsonPrimary, cornerRadius = 16.dp),
+            ) {
+                AdvancedActionRow(
+                    icon = Icons.Rounded.DeleteOutline,
+                    title = "Clear temporary cache",
+                    subtitle = "Removes cached files only. Your chats and keys stay intact.",
+                    accent = WaifuThemeTokens.CrimsonPrimary,
+                    onClick = onClearCacheClick,
+                )
+            }
 
-        Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
 /**
  * `AboutScreen` — Honest Version, Device Runtime Info & Licenses (Task F3.5).
  *
- * Self-contained with zero dependencies on unmerged theme PRs so CI builds cleanly on `main`.
+ * Uses shared [WaifuGridBackdrop], [WaifuThemeTokens], and [Modifier.liquidGlass].
  */
 @Composable
 fun AboutScreen(
@@ -197,120 +186,115 @@ fun AboutScreen(
 ) {
     val accent = persona.primaryAccent
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SysOledBg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Top bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = SysInkPrimary,
-                )
-            }
-            Text(
-                text = "About",
-                color = SysInkPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-
-        // Hero app identity card
+    WaifuGridBackdrop(modifier = modifier, primaryGlow = accent) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SysSurfaceGlass)
-                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                .padding(vertical = 22.dp, horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f))
-                    .border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
-                contentAlignment = Alignment.Center,
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = WaifuThemeTokens.InkPrimary,
+                    )
+                }
                 Text(
-                    text = persona.displayName.take(1).uppercase(),
-                    color = accent,
-                    fontSize = 24.sp,
+                    text = "About",
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            // Hero app identity card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp)
+                    .padding(vertical = 22.dp, horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f))
+                        .border(1.dp, accent.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = persona.displayName.take(1).uppercase(),
+                        color = accent,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = appName,
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                 )
+                Text(
+                    text = "Active persona: ${persona.displayName}",
+                    color = WaifuThemeTokens.InkSecondary,
+                    fontSize = 13.sp,
+                )
             }
-            Text(
-                text = appName,
-                color = SysInkPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "Active persona: ${persona.displayName}",
-                color = SysInkSecondary,
-                fontSize = 13.sp,
-            )
-        }
 
-        // Build & Device info card (honest runtime values)
-        SectionHeader(text = "BUILD & DEVICE", accent = accent)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SysSurfaceGlass)
-                .border(1.dp, SysBorderLight.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-        ) {
-            AboutInfoRow(label = "Version", value = versionName)
-            HorizontalDivider(color = SysBorderLight.copy(alpha = 0.2f))
-            AboutInfoRow(label = "Package", value = packageName)
-            HorizontalDivider(color = SysBorderLight.copy(alpha = 0.2f))
-            AboutInfoRow(label = "Android SDK", value = "API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
-            HorizontalDivider(color = SysBorderLight.copy(alpha = 0.2f))
-            AboutInfoRow(label = "Device", value = "${Build.MANUFACTURER} ${Build.MODEL}")
-        }
+            // Build & Device info card (honest runtime values)
+            SectionHeader(text = "BUILD & DEVICE", accent = accent)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                AboutInfoRow(label = "Version", value = versionName)
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
+                AboutInfoRow(label = "Package", value = packageName)
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
+                AboutInfoRow(label = "Android SDK", value = "API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
+                AboutInfoRow(label = "Device", value = "${Build.MANUFACTURER} ${Build.MODEL}")
+            }
 
-        // Links & Legal
-        SectionHeader(text = "OPEN SOURCE & LEGAL", accent = accent)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SysSurfaceGlass)
-                .border(1.dp, SysBorderLight.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
-        ) {
-            AdvancedActionRow(
-                icon = Icons.Rounded.Info,
-                title = "Open-source licenses",
-                subtitle = "Third-party libraries and notices.",
-                accent = accent,
-                onClick = onLicensesClick,
-            )
-            HorizontalDivider(color = SysBorderLight.copy(alpha = 0.25f))
-            AdvancedActionRow(
-                icon = Icons.Rounded.Code,
-                title = "Source repository",
-                subtitle = "Phoesai/Project_Waifu_Android",
-                accent = accent,
-                onClick = onSourceClick,
-            )
-        }
+            // Links & Legal
+            SectionHeader(text = "OPEN SOURCE & LEGAL", accent = accent)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp),
+            ) {
+                AdvancedActionRow(
+                    icon = Icons.Rounded.Info,
+                    title = "Open-source licenses",
+                    subtitle = "Third-party libraries and notices.",
+                    accent = accent,
+                    onClick = onLicensesClick,
+                )
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                AdvancedActionRow(
+                    icon = Icons.Rounded.Code,
+                    title = "Source repository",
+                    subtitle = "Phoesai/Project_Waifu_Android",
+                    accent = accent,
+                    onClick = onSourceClick,
+                )
+            }
 
-        Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
@@ -352,13 +336,13 @@ private fun AdvancedToggleRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = SysInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = subtitle,
-                color = SysInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
             )
@@ -399,13 +383,13 @@ private fun AdvancedActionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = SysInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = subtitle,
-                color = SysInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
             )
@@ -413,7 +397,7 @@ private fun AdvancedActionRow(
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = SysInkMuted,
+            tint = WaifuThemeTokens.InkMuted,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -430,12 +414,12 @@ private fun AboutInfoRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            color = SysInkSecondary,
+            color = WaifuThemeTokens.InkSecondary,
             fontSize = 13.sp,
         )
         Text(
             text = value,
-            color = SysInkPrimary,
+            color = WaifuThemeTokens.InkPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             fontFamily = FontFamily.Monospace,

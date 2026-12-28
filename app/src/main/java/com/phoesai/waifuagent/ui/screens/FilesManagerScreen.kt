@@ -55,15 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val FilesOledBg = Color(0xFF05070D)
-private val FilesSurface = Color(0xFF0B1120)
-private val FilesSurfaceGlass = Color(0xCC0B1120)
-private val FilesBorderLight = Color(0x33FFFFFF)
-private val FilesInkPrimary = Color(0xFFF1F5F9)
-private val FilesInkSecondary = Color(0xFF94A3B8)
-private val FilesInkMuted = Color(0xFF64748B)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 enum class FileTypeFilter(val label: String) {
     ALL("All file types"),
@@ -86,11 +81,7 @@ data class ManagedFileItem(
 /**
  * Multi-Filter Files Manager (Frontend Backlog — Task F1.6).
  *
- * Self-contained with zero dependencies on unmerged theme PRs so CI builds cleanly on `main`:
- * - Top bar with `Back`, `Files`, and `Select` / `Done` multi-select toggle.
- * - `Search file names` bar.
- * - 3 inline filter dropdowns: `All conversations`, `All sources`, `All file types`.
- * - Honest empty state (`No files yet`).
+ * Uses shared [WaifuGridBackdrop], [WaifuThemeTokens], and [Modifier.liquidGlass].
  */
 @Composable
 fun FilesManagerScreen(
@@ -128,160 +119,159 @@ fun FilesManagerScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FilesOledBg)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Top bar: Back, Files, Select / Done
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    WaifuGridBackdrop(modifier = modifier, primaryGlow = accent) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = FilesInkPrimary,
+            // Top bar: Back, Files, Select / Done
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = WaifuThemeTokens.InkPrimary,
+                    )
+                }
+                Text(
+                    text = if (selectMode && selectedIds.isNotEmpty()) "${selectedIds.size} selected" else "Files",
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (selectMode) "Done" else "Select",
+                    color = if (selectMode) accent else WaifuThemeTokens.InkSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            if (selectMode && selectedIds.isNotEmpty()) {
+                                onSelectionConfirmed(selectedIds)
+                            }
+                            selectMode = !selectMode
+                            if (!selectMode) selectedIds = emptySet()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
-            Text(
-                text = if (selectMode && selectedIds.isNotEmpty()) "${selectedIds.size} selected" else "Files",
-                color = FilesInkPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = if (selectMode) "Done" else "Select",
-                color = if (selectMode) accent else FilesInkSecondary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        if (selectMode && selectedIds.isNotEmpty()) {
-                            onSelectionConfirmed(selectedIds)
-                        }
-                        selectMode = !selectMode
-                        if (!selectMode) selectedIds = emptySet()
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        }
 
-        // Search file names bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clip(RoundedCornerShape(23.dp))
-                .background(FilesSurfaceGlass)
-                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(23.dp))
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = FilesInkSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
+            // Search file names bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .liquidGlass(accentColor = accent, cornerRadius = 23.dp)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (searchQuery.isEmpty()) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = WaifuThemeTokens.InkSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search file names",
+                            color = WaifuThemeTokens.InkMuted,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = WaifuThemeTokens.InkPrimary, fontSize = 14.sp),
+                        cursorBrush = SolidColor(accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // 3 Inline filter dropdowns
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InlineFilterDropdown(
+                    label = selectedConversation,
+                    options = conversationOptions,
+                    selectedOption = selectedConversation,
+                    accent = accent,
+                    onOptionSelected = { selectedConversation = it },
+                )
+                InlineFilterDropdown(
+                    label = selectedSource,
+                    options = sourceOptions,
+                    selectedOption = selectedSource,
+                    accent = accent,
+                    onOptionSelected = { selectedSource = it },
+                )
+                InlineFilterDropdown(
+                    label = selectedFileType.label,
+                    options = FileTypeFilter.entries.map { it.label },
+                    selectedOption = selectedFileType.label,
+                    accent = accent,
+                    onOptionSelected = { label ->
+                        selectedFileType = FileTypeFilter.entries.firstOrNull { it.label == label } ?: FileTypeFilter.ALL
+                    },
+                )
+            }
+
+            HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+
+            // File list or honest empty state
+            if (filteredFiles.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = "Search file names",
-                        color = FilesInkMuted,
+                        text = if (files.isEmpty()) "No files yet" else "No files match your filters",
+                        color = WaifuThemeTokens.InkSecondary,
                         fontSize = 14.sp,
                     )
                 }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = FilesInkPrimary, fontSize = 14.sp),
-                    cursorBrush = SolidColor(accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        // 3 Inline filter dropdowns
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            InlineFilterDropdown(
-                label = selectedConversation,
-                options = conversationOptions,
-                selectedOption = selectedConversation,
-                accent = accent,
-                onOptionSelected = { selectedConversation = it },
-            )
-            InlineFilterDropdown(
-                label = selectedSource,
-                options = sourceOptions,
-                selectedOption = selectedSource,
-                accent = accent,
-                onOptionSelected = { selectedSource = it },
-            )
-            InlineFilterDropdown(
-                label = selectedFileType.label,
-                options = FileTypeFilter.entries.map { it.label },
-                selectedOption = selectedFileType.label,
-                accent = accent,
-                onOptionSelected = { label ->
-                    selectedFileType = FileTypeFilter.entries.firstOrNull { it.label == label } ?: FileTypeFilter.ALL
-                },
-            )
-        }
-
-        HorizontalDivider(color = FilesBorderLight.copy(alpha = 0.25f))
-
-        // File list or honest empty state
-        if (filteredFiles.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (files.isEmpty()) "No files yet" else "No files match your filters",
-                    color = FilesInkSecondary,
-                    fontSize = 14.sp,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filteredFiles, key = { it.id }) { item ->
-                    val isSelected = item.id in selectedIds
-                    FileItemRow(
-                        item = item,
-                        accent = accent,
-                        selectMode = selectMode,
-                        selected = isSelected,
-                        onClick = {
-                            if (selectMode) {
-                                selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                            } else {
-                                onFileClick(item)
-                            }
-                        },
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filteredFiles, key = { it.id }) { item ->
+                        val isSelected = item.id in selectedIds
+                        FileItemRow(
+                            item = item,
+                            accent = accent,
+                            selectMode = selectMode,
+                            selected = isSelected,
+                            onClick = {
+                                if (selectMode) {
+                                    selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                } else {
+                                    onFileClick(item)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -302,10 +292,10 @@ private fun InlineFilterDropdown(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (expanded) accent.copy(alpha = 0.16f) else FilesSurfaceGlass)
+                .background(if (expanded) accent.copy(alpha = 0.16f) else WaifuThemeTokens.MidnightSurfaceGlass)
                 .border(
                     1.dp,
-                    if (expanded) accent else FilesBorderLight.copy(alpha = 0.45f),
+                    if (expanded) accent else WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.45f),
                     RoundedCornerShape(10.dp),
                 )
                 .clickable { expanded = true }
@@ -315,7 +305,7 @@ private fun InlineFilterDropdown(
         ) {
             Text(
                 text = label,
-                color = if (expanded) accent else FilesInkPrimary,
+                color = if (expanded) accent else WaifuThemeTokens.InkPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -324,7 +314,7 @@ private fun InlineFilterDropdown(
             Icon(
                 imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = if (expanded) accent else FilesInkSecondary,
+                tint = if (expanded) accent else WaifuThemeTokens.InkSecondary,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -332,7 +322,7 @@ private fun InlineFilterDropdown(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.background(FilesSurface),
+            modifier = Modifier.background(WaifuThemeTokens.MidnightSurface),
         ) {
             options.forEach { option ->
                 val isSelected = option == selectedOption
@@ -345,7 +335,7 @@ private fun InlineFilterDropdown(
                         ) {
                             Text(
                                 text = option,
-                                color = if (isSelected) accent else FilesInkPrimary,
+                                color = if (isSelected) accent else WaifuThemeTokens.InkPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             )
@@ -381,13 +371,7 @@ private fun FileItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) accent.copy(alpha = 0.14f) else FilesSurfaceGlass)
-            .border(
-                1.dp,
-                if (selected) accent else FilesBorderLight.copy(alpha = 0.4f),
-                RoundedCornerShape(12.dp),
-            )
+            .liquidGlass(accentColor = if (selected) accent else WaifuThemeTokens.GlassBorderLight, cornerRadius = 12.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -406,7 +390,7 @@ private fun FileItemRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.name,
-                color = FilesInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -414,7 +398,7 @@ private fun FileItemRow(
             )
             Text(
                 text = "${item.conversationTitle} · ${item.sourceLabel} · ${item.sizeLabel}",
-                color = FilesInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -428,7 +412,7 @@ private fun FileItemRow(
                     .background(if (selected) accent else Color.Transparent)
                     .border(
                         1.5.dp,
-                        if (selected) accent else FilesInkSecondary,
+                        if (selected) accent else WaifuThemeTokens.InkSecondary,
                         CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
