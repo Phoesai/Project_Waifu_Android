@@ -454,6 +454,7 @@ fun WaifuApp(
                     OverlayRoute.BRAIN_GRAPH -> BrainGraphScreen(
                         nodes = emptyList(),
                         persona = persona,
+                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
                     )
                     OverlayRoute.BACKUP_DATA -> BackupDataScreen(
                         persona = persona,
