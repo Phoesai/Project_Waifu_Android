@@ -93,6 +93,7 @@ data class BrainGraphNode(
 fun BrainGraphScreen(
     nodes: List<BrainGraphNode>,
     persona: WaifuPersona,
+    onBack: (() -> Unit)? = null,
     onAddNote: () -> Unit = {},
     onAddDecision: () -> Unit = {},
     onNodeClick: (BrainGraphNode) -> Unit = {},
