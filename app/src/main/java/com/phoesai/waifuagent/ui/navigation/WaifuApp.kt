@@ -43,6 +43,9 @@ import com.phoesai.waifuagent.data.proposals.WaifuTool
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
+import com.phoesai.waifuagent.data.security.SecretId
+import com.phoesai.waifuagent.data.security.SecretResult
+import com.phoesai.waifuagent.data.security.SecretStatus
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
@@ -53,6 +56,7 @@ import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
 import com.phoesai.waifuagent.ui.components.NewProjectDialog
+import com.phoesai.waifuagent.ui.components.TelegramPairingDialog
 import com.phoesai.waifuagent.ui.components.WaifuSideDrawer
 import com.phoesai.waifuagent.ui.screens.AboutScreen
 import com.phoesai.waifuagent.ui.screens.AdvancedSettingsScreen
@@ -63,8 +67,8 @@ import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BackupDataScreen
 import com.phoesai.waifuagent.ui.screens.BrainGraphScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
-import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.screens.BrowserStartScreen
+import com.phoesai.waifuagent.ui.screens.ChannelUiStatus
 import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
 import com.phoesai.waifuagent.ui.screens.ControlScreen
@@ -76,6 +80,8 @@ import com.phoesai.waifuagent.ui.screens.SettingsTreeScreen
 import com.phoesai.waifuagent.ui.screens.TeachMeOnceScreen
 import com.phoesai.waifuagent.ui.screens.ToolRequester
 import com.phoesai.waifuagent.ui.screens.ToolsScreen
+import com.phoesai.waifuagent.ui.screens.defaultMessagingChannels
+import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
 import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
@@ -105,6 +111,8 @@ fun WaifuApp(
     var tab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var activeOverlay by rememberSaveable { mutableStateOf<OverlayRoute?>(null) }
     var showNewProjectDialog by rememberSaveable { mutableStateOf(false) }
+    var showTelegramPairingDialog by rememberSaveable { mutableStateOf(false) }
+    var telegramPairingError by rememberSaveable { mutableStateOf<String?>(null) }
     var drawerSearchQuery by rememberSaveable { mutableStateOf("") }
     var browserQuery by rememberSaveable { mutableStateOf("") }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -396,10 +404,31 @@ fun WaifuApp(
                             }
                         },
                     )
-                    OverlayRoute.MESSAGING_CHANNELS -> MessagingChannelsScreen(
-                        persona = persona,
-                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
-                    )
+                    OverlayRoute.MESSAGING_CHANNELS -> {
+                        val tokenStatus = secretStatuses[SecretId.TELEGRAM_BOT_TOKEN]
+                        val ownerStatus = secretStatuses[SecretId.TELEGRAM_OWNER_ID]
+                        val telegramError = (tokenStatus as? SecretStatus.Error)?.message
+                            ?: (ownerStatus as? SecretStatus.Error)?.message
+                        val telegramStatus = when {
+                            telegramError != null -> ChannelUiStatus.FAILED
+                            tokenStatus == SecretStatus.Saved && ownerStatus == SecretStatus.Saved -> ChannelUiStatus.CONNECTED
+                            else -> ChannelUiStatus.NOT_PAIRED
+                        }
+                        MessagingChannelsScreen(
+                            persona = persona,
+                            channels = defaultMessagingChannels(
+                                telegramStatus = telegramStatus,
+                                telegramError = telegramError,
+                            ),
+                            onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                            onChannelClick = { item ->
+                                if (item.id == "telegram") {
+                                    telegramPairingError = telegramError
+                                    showTelegramPairingDialog = true
+                                }
+                            },
+                        )
+                    }
                     OverlayRoute.BROWSER -> BrowserStartScreen(
                         persona = persona,
                         query = browserQuery,
@@ -505,6 +534,46 @@ fun WaifuApp(
                 onSave = { name ->
                     Toast.makeText(appContext, "Project created: $name", Toast.LENGTH_SHORT).show()
                     showNewProjectDialog = false
+                },
+            )
+        }
+
+        if (showTelegramPairingDialog) {
+            val isTelegramPaired = secretStatuses[SecretId.TELEGRAM_BOT_TOKEN] == SecretStatus.Saved &&
+                secretStatuses[SecretId.TELEGRAM_OWNER_ID] == SecretStatus.Saved
+            TelegramPairingDialog(
+                persona = persona,
+                isPaired = isTelegramPaired,
+                errorMessage = telegramPairingError,
+                onDismiss = {
+                    telegramPairingError = null
+                    showTelegramPairingDialog = false
+                },
+                onSave = { botToken, ownerId ->
+                    appScope.launch {
+                        val tokenRes = secretStore.save(SecretId.TELEGRAM_BOT_TOKEN, botToken)
+                        if (tokenRes is SecretResult.Failure) {
+                            telegramPairingError = tokenRes.message
+                            return@launch
+                        }
+                        val ownerRes = secretStore.save(SecretId.TELEGRAM_OWNER_ID, ownerId)
+                        if (ownerRes is SecretResult.Failure) {
+                            telegramPairingError = ownerRes.message
+                            return@launch
+                        }
+                        telegramPairingError = null
+                        showTelegramPairingDialog = false
+                        Toast.makeText(appContext, "Telegram credentials saved securely.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDisconnect = {
+                    appScope.launch {
+                        secretStore.clear(SecretId.TELEGRAM_BOT_TOKEN)
+                        secretStore.clear(SecretId.TELEGRAM_OWNER_ID)
+                        telegramPairingError = null
+                        showTelegramPairingDialog = false
+                        Toast.makeText(appContext, "Telegram disconnected.", Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
         }
