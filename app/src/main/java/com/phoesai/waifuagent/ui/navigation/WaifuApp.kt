@@ -404,10 +404,31 @@ fun WaifuApp(
                             }
                         },
                     )
-                    OverlayRoute.MESSAGING_CHANNELS -> MessagingChannelsScreen(
-                        persona = persona,
-                        onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
-                    )
+                    OverlayRoute.MESSAGING_CHANNELS -> {
+                        val tokenStatus = secretStatuses[SecretId.TELEGRAM_BOT_TOKEN]
+                        val ownerStatus = secretStatuses[SecretId.TELEGRAM_OWNER_ID]
+                        val telegramError = (tokenStatus as? SecretStatus.Error)?.message
+                            ?: (ownerStatus as? SecretStatus.Error)?.message
+                        val telegramStatus = when {
+                            telegramError != null -> ChannelUiStatus.FAILED
+                            tokenStatus == SecretStatus.Saved && ownerStatus == SecretStatus.Saved -> ChannelUiStatus.CONNECTED
+                            else -> ChannelUiStatus.NOT_PAIRED
+                        }
+                        MessagingChannelsScreen(
+                            persona = persona,
+                            channels = defaultMessagingChannels(
+                                telegramStatus = telegramStatus,
+                                telegramError = telegramError,
+                            ),
+                            onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
+                            onChannelClick = { item ->
+                                if (item.id == "telegram") {
+                                    telegramPairingError = telegramError
+                                    showTelegramPairingDialog = true
+                                }
+                            },
+                        )
+                    }
                     OverlayRoute.BROWSER -> BrowserStartScreen(
                         persona = persona,
                         query = browserQuery,
