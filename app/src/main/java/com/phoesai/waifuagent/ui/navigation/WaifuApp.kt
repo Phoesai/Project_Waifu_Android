@@ -517,6 +517,46 @@ fun WaifuApp(
             )
         }
 
+        if (showTelegramPairingDialog) {
+            val isTelegramPaired = secretStatuses[SecretId.TELEGRAM_BOT_TOKEN] == SecretStatus.Saved &&
+                secretStatuses[SecretId.TELEGRAM_OWNER_ID] == SecretStatus.Saved
+            TelegramPairingDialog(
+                persona = persona,
+                isPaired = isTelegramPaired,
+                errorMessage = telegramPairingError,
+                onDismiss = {
+                    telegramPairingError = null
+                    showTelegramPairingDialog = false
+                },
+                onSave = { botToken, ownerId ->
+                    appScope.launch {
+                        val tokenRes = secretStore.save(SecretId.TELEGRAM_BOT_TOKEN, botToken)
+                        if (tokenRes is SecretResult.Failure) {
+                            telegramPairingError = tokenRes.message
+                            return@launch
+                        }
+                        val ownerRes = secretStore.save(SecretId.TELEGRAM_OWNER_ID, ownerId)
+                        if (ownerRes is SecretResult.Failure) {
+                            telegramPairingError = ownerRes.message
+                            return@launch
+                        }
+                        telegramPairingError = null
+                        showTelegramPairingDialog = false
+                        Toast.makeText(appContext, "Telegram credentials saved securely.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDisconnect = {
+                    appScope.launch {
+                        secretStore.clear(SecretId.TELEGRAM_BOT_TOKEN)
+                        secretStore.clear(SecretId.TELEGRAM_OWNER_ID)
+                        telegramPairingError = null
+                        showTelegramPairingDialog = false
+                        Toast.makeText(appContext, "Telegram disconnected.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+
         activeApproval?.let { proposal ->
             ApprovalOverlay(
                 proposal = proposal,
