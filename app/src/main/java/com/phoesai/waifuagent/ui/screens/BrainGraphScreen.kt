@@ -127,12 +127,29 @@ fun BrainGraphScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Top mode switcher: GRAPH vs MATRIX
+            // Top mode switcher: optional Back button + GRAPH vs MATRIX
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                            .border(1.dp, WaifuThemeTokens.GlassBorderLight, RoundedCornerShape(10.dp)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = WaifuThemeTokens.InkPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 BrainViewMode.entries.forEach { mode ->
                     val active = viewMode == mode
                     Row(
