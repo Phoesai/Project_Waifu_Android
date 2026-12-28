@@ -64,14 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val DrawerOledBg = Color(0xFF05070D)
-private val DrawerSurface = Color(0xFF0B1120)
-private val DrawerSurfaceGlass = Color(0xCC0B1120)
-private val DrawerBorder = Color(0x33FFFFFF)
-private val DrawerInkPrimary = Color(0xFFF1F5F9)
-private val DrawerInkSecondary = Color(0xFF94A3B8)
-private val DrawerBadgeRed = Color(0xFFF43F5E)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 /** A single item inside the Side Drawer's primary list or collapsible `More` section. */
 data class DrawerMenuItem(
@@ -99,7 +93,7 @@ fun defaultMoreDrawerItems(): List<DrawerMenuItem> = listOf(
 /**
  * Side Drawer with Collapsible `More` Reorder & Sticky Chat Search Footer (Task F1.2).
  *
- * Self-contained with zero dependency on unmerged theme PRs so CI builds cleanly on `main`.
+ * Uses shared [WaifuThemeTokens] and [Modifier.liquidGlass].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -125,7 +119,7 @@ fun WaifuSideDrawer(
         modifier = modifier
             .fillMaxHeight()
             .width(304.dp)
-            .background(DrawerOledBg)
+            .background(WaifuThemeTokens.OledBackground)
             .border(width = 1.dp, color = accent.copy(alpha = 0.22f))
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -158,7 +152,7 @@ fun WaifuSideDrawer(
                 }
                 Text(
                     text = persona.displayName,
-                    color = DrawerInkPrimary,
+                    color = WaifuThemeTokens.InkPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -168,13 +162,13 @@ fun WaifuSideDrawer(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(DrawerSurface)
-                    .border(1.dp, DrawerBorder, CircleShape),
+                    .background(WaifuThemeTokens.MidnightSurface)
+                    .border(1.dp, WaifuThemeTokens.GlassBorderLight, CircleShape),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.EditNote,
                     contentDescription = "New Chat",
-                    tint = DrawerInkPrimary,
+                    tint = WaifuThemeTokens.InkPrimary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -201,9 +195,7 @@ fun WaifuSideDrawer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(DrawerSurfaceGlass)
-                    .border(1.dp, DrawerBorder.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .liquidGlass(accentColor = accent, cornerRadius = 14.dp)
                     .padding(vertical = 6.dp),
             ) {
                 Row(
@@ -221,19 +213,19 @@ fun WaifuSideDrawer(
                         Icon(
                             imageVector = Icons.Rounded.Apps,
                             contentDescription = null,
-                            tint = DrawerInkPrimary,
+                            tint = WaifuThemeTokens.InkPrimary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = "More",
-                            color = DrawerInkPrimary,
+                            color = WaifuThemeTokens.InkPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Icon(
                             imageVector = if (moreExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = if (moreExpanded) "Collapse More" else "Expand More",
-                            tint = DrawerInkSecondary,
+                            tint = WaifuThemeTokens.InkSecondary,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -266,7 +258,7 @@ fun WaifuSideDrawer(
                     } else {
                         Text(
                             text = "Long-press to reorder",
-                            color = DrawerInkSecondary,
+                            color = WaifuThemeTokens.InkSecondary,
                             fontSize = 11.sp,
                         )
                     }
@@ -294,12 +286,12 @@ fun WaifuSideDrawer(
                                 Icon(
                                     imageVector = item.icon,
                                     contentDescription = null,
-                                    tint = if (reorderMode) accent else DrawerInkSecondary,
+                                    tint = if (reorderMode) accent else WaifuThemeTokens.InkSecondary,
                                     modifier = Modifier.size(19.dp),
                                 )
                                 Text(
                                     text = item.label,
-                                    color = DrawerInkPrimary,
+                                    color = WaifuThemeTokens.InkPrimary,
                                     fontSize = 14.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -322,7 +314,7 @@ fun WaifuSideDrawer(
                                             Icon(
                                                 imageVector = Icons.Rounded.ArrowUpward,
                                                 contentDescription = "Move up",
-                                                tint = if (index > 0) DrawerInkPrimary else DrawerInkSecondary.copy(alpha = 0.35f),
+                                                tint = if (index > 0) WaifuThemeTokens.InkPrimary else WaifuThemeTokens.InkSecondary.copy(alpha = 0.35f),
                                                 modifier = Modifier.size(16.dp),
                                             )
                                         }
@@ -342,9 +334,9 @@ fun WaifuSideDrawer(
                                                 imageVector = Icons.Rounded.ArrowDownward,
                                                 contentDescription = "Move down",
                                                 tint = if (index < editableMoreItems.lastIndex) {
-                                                    DrawerInkPrimary
+                                                    WaifuThemeTokens.InkPrimary
                                                 } else {
-                                                    DrawerInkSecondary.copy(alpha = 0.35f)
+                                                    WaifuThemeTokens.InkSecondary.copy(alpha = 0.35f)
                                                 },
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -359,7 +351,7 @@ fun WaifuSideDrawer(
         }
 
         HorizontalDivider(
-            color = DrawerBorder.copy(alpha = 0.35f),
+            color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.35f),
             modifier = Modifier.padding(vertical = 10.dp),
         )
 
@@ -374,8 +366,8 @@ fun WaifuSideDrawer(
                     .weight(1f)
                     .height(44.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(DrawerSurface)
-                    .border(1.dp, DrawerBorder, RoundedCornerShape(22.dp))
+                    .background(WaifuThemeTokens.MidnightSurface)
+                    .border(1.dp, WaifuThemeTokens.GlassBorderLight, RoundedCornerShape(22.dp))
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -383,7 +375,7 @@ fun WaifuSideDrawer(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = DrawerInkSecondary,
+                    tint = WaifuThemeTokens.InkSecondary,
                     modifier = Modifier.size(18.dp),
                 )
                 Box(
@@ -393,7 +385,7 @@ fun WaifuSideDrawer(
                     if (searchQuery.isEmpty()) {
                         Text(
                             text = "Search chats",
-                            color = DrawerInkSecondary,
+                            color = WaifuThemeTokens.InkSecondary,
                             fontSize = 13.sp,
                         )
                     }
@@ -401,7 +393,7 @@ fun WaifuSideDrawer(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = DrawerInkPrimary, fontSize = 13.sp),
+                        textStyle = TextStyle(color = WaifuThemeTokens.InkPrimary, fontSize = 13.sp),
                         cursorBrush = SolidColor(accent),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -412,15 +404,15 @@ fun WaifuSideDrawer(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(DrawerSurface)
-                    .border(1.dp, DrawerBorder, CircleShape)
+                    .background(WaifuThemeTokens.MidnightSurface)
+                    .border(1.dp, WaifuThemeTokens.GlassBorderLight, CircleShape)
                     .clickable(onClick = onSettingsClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = "Settings",
-                    tint = DrawerInkPrimary,
+                    tint = WaifuThemeTokens.InkPrimary,
                     modifier = Modifier.size(20.dp),
                 )
                 if (settingsHasAlert) {
@@ -430,7 +422,7 @@ fun WaifuSideDrawer(
                             .padding(9.dp)
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(DrawerBadgeRed),
+                            .background(WaifuThemeTokens.CrimsonPrimary),
                     )
                 }
             }
@@ -456,12 +448,12 @@ private fun DrawerRow(
         Icon(
             imageVector = item.icon,
             contentDescription = null,
-            tint = DrawerInkPrimary,
+            tint = WaifuThemeTokens.InkPrimary,
             modifier = Modifier.size(20.dp),
         )
         Text(
             text = item.label,
-            color = DrawerInkPrimary,
+            color = WaifuThemeTokens.InkPrimary,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,

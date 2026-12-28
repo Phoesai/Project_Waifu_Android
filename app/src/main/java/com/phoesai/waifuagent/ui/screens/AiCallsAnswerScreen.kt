@@ -45,15 +45,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val CallsOledBg = Color(0xFF05070D)
-private val CallsSurfaceGlass = Color(0xCC0B1120)
-private val CallsBorderLight = Color(0x33FFFFFF)
-private val CallsInkPrimary = Color(0xFFF1F5F9)
-private val CallsInkSecondary = Color(0xFF94A3B8)
-private val CallsInkMuted = Color(0xFF64748B)
-private val CallsGoldWarning = Color(0xFFF59E0B)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 enum class AiCallsTab(val label: String) {
     ANSWER("Answer"),
@@ -64,12 +59,7 @@ enum class AiCallsTab(val label: String) {
 /**
  * AI Calls Setup Banner & Answer Controls (Frontend Backlog — Task F1.7).
  *
- * Self-contained with zero dependencies on unmerged theme PRs so CI builds cleanly on `main`:
- * - Top bar (`Back`, `AI calls`, `Settings`).
- * - Segmented Tabs (`Answer` / `Dial` / `History`).
- * - Actionable Setup Banner showing remaining setup steps (`Finish` button).
- * - Honest `Answer` rules: Auto-answer toggle, `Who AI answers` (`Answer delay`),
- *   `Always answer personally`, `Greeting`, `Instructions for the AI`, and `Call persona`.
+ * Uses shared [WaifuGridBackdrop], [WaifuThemeTokens], and [Modifier.liquidGlass].
  */
 @Composable
 fun AiCallsAnswerScreen(
@@ -97,251 +87,246 @@ fun AiCallsAnswerScreen(
     var selectedTab by remember { mutableStateOf(AiCallsTab.ANSWER) }
     val accent = persona.primaryAccent
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(CallsOledBg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Top bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = CallsInkPrimary,
-                )
-            }
-            Text(
-                text = "AI calls",
-                color = CallsInkPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            IconButton(onClick = onSettingsClick) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Phone settings",
-                    tint = CallsInkPrimary,
-                )
-            }
-        }
-
-        // Segmented Tabs: Answer / Dial / History
-        Row(
+    WaifuGridBackdrop(modifier = modifier, primaryGlow = accent) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(CallsSurfaceGlass)
-                .border(1.dp, CallsBorderLight.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            AiCallsTab.entries.forEach { tab ->
-                val active = selectedTab == tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (active) accent.copy(alpha = 0.22f) else Color.Transparent)
-                        .border(
-                            1.dp,
-                            if (active) accent else Color.Transparent,
-                            RoundedCornerShape(18.dp),
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = WaifuThemeTokens.InkPrimary,
+                    )
+                }
+                Text(
+                    text = "AI calls",
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                IconButton(onClick = onSettingsClick) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Phone settings",
+                        tint = WaifuThemeTokens.InkPrimary,
+                    )
+                }
+            }
+
+            // Segmented Tabs: Answer / Dial / History
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 22.dp)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AiCallsTab.entries.forEach { tab ->
+                    val active = selectedTab == tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (active) accent.copy(alpha = 0.22f) else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (active) accent else Color.Transparent,
+                                RoundedCornerShape(18.dp),
+                            )
+                            .clickable {
+                                selectedTab = tab
+                                onTabSelected(tab)
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tab.label,
+                            color = if (active) WaifuThemeTokens.InkPrimary else WaifuThemeTokens.InkSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         )
-                        .clickable {
-                            selectedTab = tab
-                            onTabSelected(tab)
-                        }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tab.label,
-                        color = if (active) CallsInkPrimary else CallsInkSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    )
+                    }
                 }
             }
-        }
 
-        // Actionable Setup Banner
-        if (remainingSetupSteps > 0) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CallsGoldWarning.copy(alpha = 0.14f))
-                    .border(1.dp, CallsGoldWarning.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "$remainingSetupSteps steps left before it works",
-                        color = CallsGoldWarning,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = setupDetail,
-                        color = CallsInkSecondary,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                    )
-                }
-                Box(
+            // Actionable Setup Banner
+            if (remainingSetupSteps > 0) {
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(CallsGoldWarning)
-                        .clickable(onClick = onFinishSetupClick)
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(WaifuThemeTokens.GoldHighlight.copy(alpha = 0.14f))
+                        .border(1.dp, WaifuThemeTokens.GoldHighlight.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = "Finish",
-                        color = Color.Black,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "$remainingSetupSteps steps left before it works",
+                            color = WaifuThemeTokens.GoldHighlight,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = setupDetail,
+                            color = WaifuThemeTokens.InkSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(WaifuThemeTokens.GoldHighlight)
+                            .clickable(onClick = onFinishSetupClick)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            text = "Finish",
+                            color = Color.Black,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
-        }
 
-        // Answer Rules Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CallsSurfaceGlass)
-                .border(1.dp, CallsBorderLight.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
-        ) {
-            // Auto-answer toggle row
-            Row(
+            // Answer Rules Card
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.NotificationsNone,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Answer incoming calls automatically",
-                        color = CallsInkPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
+                // Auto-answer toggle row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsNone,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp),
                     )
-                    Text(
-                        text = "The system phone handles calls as usual.",
-                        color = CallsInkSecondary,
-                        fontSize = 12.sp,
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Answer incoming calls automatically",
+                            color = WaifuThemeTokens.InkPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "The system phone handles calls as usual.",
+                            color = WaifuThemeTokens.InkSecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(
+                        checked = autoAnswerEnabled,
+                        onCheckedChange = onAutoAnswerChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = accent,
+                        ),
                     )
                 }
-                Switch(
-                    checked = autoAnswerEnabled,
-                    onCheckedChange = onAutoAnswerChange,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = accent,
-                    ),
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                CallsNavRow(
+                    icon = Icons.Rounded.PersonOutline,
+                    title = "Who AI answers",
+                    subtitle = "Answer delay: ${answerDelaySeconds}s",
+                    trailingValue = whoAiAnswersLabel,
+                    accent = accent,
+                    onClick = onWhoAiAnswersClick,
+                )
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                CallsNavRow(
+                    icon = Icons.Rounded.FavoriteBorder,
+                    title = "Always answer personally",
+                    trailingValue = alwaysAnswerPersonallyLabel,
+                    accent = accent,
+                    onClick = onAlwaysAnswerPersonallyClick,
                 )
             }
-            HorizontalDivider(color = CallsBorderLight.copy(alpha = 0.25f))
-            CallsNavRow(
-                icon = Icons.Rounded.PersonOutline,
-                title = "Who AI answers",
-                subtitle = "Answer delay: ${answerDelaySeconds}s",
-                trailingValue = whoAiAnswersLabel,
-                accent = accent,
-                onClick = onWhoAiAnswersClick,
-            )
-            HorizontalDivider(color = CallsBorderLight.copy(alpha = 0.25f))
-            CallsNavRow(
-                icon = Icons.Rounded.FavoriteBorder,
-                title = "Always answer personally",
-                trailingValue = alwaysAnswerPersonallyLabel,
-                accent = accent,
-                onClick = onAlwaysAnswerPersonallyClick,
-            )
-        }
 
-        Text(
-            text = "After the first AI call, ${persona.displayName} asks once whether both sides " +
-                "could hear each other. If not, auto-answer turns off.",
-            color = CallsInkMuted,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-
-        Spacer(Modifier.height(2.dp))
-
-        // Section: When it answers
-        Text(
-            text = "WHEN IT ANSWERS",
-            color = accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CallsSurfaceGlass)
-                .border(1.dp, CallsBorderLight.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
-        ) {
-            CallsNavRow(
-                icon = Icons.Rounded.RecordVoiceOver,
-                title = "Greeting",
-                subtitle = greetingPreview,
-                accent = accent,
-                onClick = onGreetingClick,
+            Text(
+                text = "After the first AI call, ${persona.displayName} asks once whether both sides " +
+                    "could hear each other. If not, auto-answer turns off.",
+                color = WaifuThemeTokens.InkMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
-            HorizontalDivider(color = CallsBorderLight.copy(alpha = 0.25f))
-            CallsNavRow(
-                icon = Icons.Rounded.Description,
-                title = "Instructions for the AI",
-                accent = accent,
-                onClick = onInstructionsClick,
+
+            Spacer(Modifier.height(2.dp))
+
+            // Section: When it answers
+            Text(
+                text = "WHEN IT ANSWERS",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
-            HorizontalDivider(color = CallsBorderLight.copy(alpha = 0.25f))
-            CallsNavRow(
-                icon = Icons.Rounded.PersonOutline,
-                title = "Call persona",
-                trailingValue = callPersonaLabel,
-                accent = accent,
-                onClick = onCallPersonaClick,
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = accent, cornerRadius = 16.dp),
+            ) {
+                CallsNavRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = "Greeting",
+                    subtitle = greetingPreview,
+                    accent = accent,
+                    onClick = onGreetingClick,
+                )
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                CallsNavRow(
+                    icon = Icons.Rounded.Description,
+                    title = "Instructions for the AI",
+                    accent = accent,
+                    onClick = onInstructionsClick,
+                )
+                HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                CallsNavRow(
+                    icon = Icons.Rounded.PersonOutline,
+                    title = "Call persona",
+                    trailingValue = callPersonaLabel,
+                    accent = accent,
+                    onClick = onCallPersonaClick,
+                )
+            }
+
+            Text(
+                text = "Call audio goes to the voice service only while the AI is handling the call. " +
+                    "Nothing is recorded by default.",
+                color = WaifuThemeTokens.InkMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-
-        Text(
-            text = "Call audio goes to the voice service only while the AI is handling the call. " +
-                "Nothing is recorded by default.",
-            color = CallsInkMuted,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
     }
 }
 
@@ -371,14 +356,14 @@ private fun CallsNavRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = CallsInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    color = CallsInkSecondary,
+                    color = WaifuThemeTokens.InkSecondary,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                 )
@@ -387,14 +372,14 @@ private fun CallsNavRow(
         if (!trailingValue.isNullOrBlank()) {
             Text(
                 text = trailingValue,
-                color = CallsInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
             )
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = CallsInkMuted,
+            tint = WaifuThemeTokens.InkMuted,
             modifier = Modifier.size(18.dp),
         )
     }

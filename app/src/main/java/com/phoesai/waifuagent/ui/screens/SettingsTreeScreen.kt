@@ -56,15 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
-
-private val SettingsOledBg = Color(0xFF05070D)
-private val SettingsSurfaceGlass = Color(0xCC0B1120)
-private val SettingsBorderLight = Color(0x33FFFFFF)
-private val SettingsInkPrimary = Color(0xFFF1F5F9)
-private val SettingsInkSecondary = Color(0xFF94A3B8)
-private val SettingsInkMuted = Color(0xFF64748B)
-private val SettingsGoldWarning = Color(0xFFF59E0B)
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
+import com.phoesai.waifuagent.ui.theme.liquidGlass
 
 /** A single navigable row inside a settings group. */
 data class SettingsTreeItem(
@@ -192,11 +187,7 @@ fun defaultSettingsTreeGroups(): List<SettingsTreeGroup> = listOf(
 /**
  * Searchable Settings Tree & Actionable Warning Banner (Frontend Backlog — Task F2.3).
  *
- * Self-contained with zero dependencies on unmerged theme PRs so CI builds cleanly on `main`:
- * - Top bar (`Back`, `Settings`).
- * - Live `Search settings` pill filtering across group titles, item labels, subtitles, and keywords.
- * - Optional actionable warning banner (gold accent) with one-tap fix button.
- * - Consolidated grouped cards with OLED `#05070D` styling.
+ * Uses shared [WaifuGridBackdrop], [WaifuThemeTokens], and [Modifier.liquidGlass].
  */
 @Composable
 fun SettingsTreeScreen(
@@ -232,197 +223,194 @@ fun SettingsTreeScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SettingsOledBg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Top bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = SettingsInkPrimary,
-                )
-            }
-            Text(
-                text = "Settings",
-                color = SettingsInkPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-
-        // Live Search Settings Pill
-        Row(
+    WaifuGridBackdrop(modifier = modifier, primaryGlow = accent) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clip(RoundedCornerShape(23.dp))
-                .background(SettingsSurfaceGlass)
-                .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(23.dp))
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = SettingsInkSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = "Search settings",
-                        color = SettingsInkMuted,
-                        fontSize = 14.sp,
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = WaifuThemeTokens.InkPrimary,
                     )
                 }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = SettingsInkPrimary, fontSize = 14.sp),
-                    cursorBrush = SolidColor(accent),
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = "Settings",
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-            if (searchQuery.isNotEmpty()) {
-                IconButton(
-                    onClick = { searchQuery = "" },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear search",
-                        tint = SettingsInkSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
 
-        // Actionable Warning Banner
-        if (warningBanner != null && searchQuery.isBlank()) {
+            // Live Search Settings Pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(SettingsGoldWarning.copy(alpha = 0.14f))
-                    .border(1.dp, SettingsGoldWarning.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .padding(14.dp),
+                    .height(46.dp)
+                    .liquidGlass(accentColor = accent, cornerRadius = 23.dp)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = WaifuThemeTokens.InkSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Search settings",
+                            color = WaifuThemeTokens.InkMuted,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = WaifuThemeTokens.InkPrimary, fontSize = 14.sp),
+                        cursorBrush = SolidColor(accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear search",
+                            tint = WaifuThemeTokens.InkSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            // Actionable Warning Banner
+            if (warningBanner != null && searchQuery.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(WaifuThemeTokens.GoldHighlight.copy(alpha = 0.14f))
+                        .border(1.dp, WaifuThemeTokens.GoldHighlight.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(WaifuThemeTokens.GoldHighlight.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = WaifuThemeTokens.GoldHighlight,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = warningBanner.title,
+                            color = WaifuThemeTokens.GoldHighlight,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = warningBanner.message,
+                            color = WaifuThemeTokens.InkSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(WaifuThemeTokens.GoldHighlight)
+                            .clickable(onClick = onWarningActionClick)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = warningBanner.actionLabel,
+                            color = Color.Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            // Filtered Settings Groups
+            if (filteredGroups.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(SettingsGoldWarning.copy(alpha = 0.2f)),
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = SettingsGoldWarning,
-                        modifier = Modifier.size(19.dp),
+                    Text(
+                        text = "No settings match \"$searchQuery\"",
+                        color = WaifuThemeTokens.InkSecondary,
+                        fontSize = 14.sp,
                     )
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = warningBanner.title,
-                        color = SettingsGoldWarning,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = warningBanner.message,
-                        color = SettingsInkSecondary,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SettingsGoldWarning)
-                        .clickable(onClick = onWarningActionClick)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        text = warningBanner.actionLabel,
-                        color = Color.Black,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-
-        // Filtered Settings Groups
-        if (filteredGroups.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 36.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "No settings match \"$searchQuery\"",
-                    color = SettingsInkSecondary,
-                    fontSize = 14.sp,
-                )
-            }
-        } else {
-            filteredGroups.forEach { group ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = group.title,
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(SettingsSurfaceGlass)
-                            .border(1.dp, SettingsBorderLight.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
-                    ) {
-                        group.items.forEachIndexed { index, item ->
-                            SettingsTreeRow(
-                                item = item,
-                                accent = accent,
-                                onClick = { onItemClick(item) },
-                            )
-                            if (index < group.items.lastIndex) {
-                                HorizontalDivider(color = SettingsBorderLight.copy(alpha = 0.25f))
+            } else {
+                filteredGroups.forEach { group ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = group.title,
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(accentColor = accent, cornerRadius = 16.dp),
+                        ) {
+                            group.items.forEachIndexed { index, item ->
+                                SettingsTreeRow(
+                                    item = item,
+                                    accent = accent,
+                                    onClick = { onItemClick(item) },
+                                )
+                                if (index < group.items.lastIndex) {
+                                    HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.25f))
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 
@@ -454,7 +442,7 @@ private fun SettingsTreeRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                color = SettingsInkPrimary,
+                color = WaifuThemeTokens.InkPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -462,7 +450,7 @@ private fun SettingsTreeRow(
             )
             Text(
                 text = item.subtitle,
-                color = SettingsInkSecondary,
+                color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 maxLines = 2,
@@ -480,7 +468,7 @@ private fun SettingsTreeRow(
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = SettingsInkMuted,
+            tint = WaifuThemeTokens.InkMuted,
             modifier = Modifier.size(18.dp),
         )
     }
