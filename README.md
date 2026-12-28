@@ -1,67 +1,51 @@
-# Project Waifu — Android
+# Project Waifu Android
 
-Native Android AI assistant (`com.phoesai.waifuagent`) built in Kotlin + Jetpack
-Compose, targeting the Xiaomi Civi 2 (Android 12–15 / HyperOS). See
-`docs/UNIFIED_WAIFU_SPEC.md` and `AGENTS.md` for the full product/architecture
-spec.
+A privacy-first, OLED-dark (`#05070D`) native Android AI assistant built with **Kotlin**, **Jetpack Compose**, **Room**, and a modular `:app` / `:core` architecture.
 
-> **Branch:** `arena/031cf83d-project-waifu-android`
-> **Task:** P1-1 — minimal clean native Android scaffold that compiles to a debug
-> APK via GitHub Actions. No AI / Room / Turso / Voice / Orb / Accessibility
-> logic is implemented yet.
+## Highlights
 
-## Tech stack (P1-1)
+- **Unified Cyber OLED Design System:** Centralized `WaifuThemeTokens`, `WaifuGridBackdrop`, and `Modifier.liquidGlass` with persona-driven accents (Golden Integrity, Crimson Darling, Cyan Steel).
+- **Mandatory Approval Gate:** Every tool action routes through `ProposalExecutor` and `ApprovalOverlay`—nothing runs without explicit owner confirmation.
+- **Local-First Privacy & Security:**
+  - `android:allowBackup="false"` with explicit `dataExtractionRules`.
+  - Secrets (API keys, Turso credentials, Telegram bot token & owner ID) encrypted with Android Keystore AES-256-GCM via `SecretStore`.
+  - Plain-language privacy disclosures on all AI call, recording, and demonstration features.
+- **5-Tab Shell + Side Drawer + Overlay Routes:**
+  - **Tabs (`AppTab`):** Chat, Assistant, Brain, Tools, Control.
+  - **Drawer (`WaifuSideDrawer`):** Collapsible `More` section with long-press reorder and sticky chat search footer.
+  - **Secondary Routes (`OverlayRoute`):** Searchable Settings Tree, Messaging Channels (Telegram pairing), Built-in Browser Start Page, Scheduled Task Composer, Multi-Filter Files Manager, AI Calls (Answer / Dial / Phone Settings), Teach Me Once flow, Brain Graph, Backup & Data, Advanced Diagnostics, and About.
+- **Memory Graph & Voice:**
+  - `BrainGraphScreen` wired to live Room database flows (`memories`, `knowledge`, `decisions`, `tasks`) via `BrainGraphMapper`.
+  - Burmese/English speech-to-text (`SttManager`) and text-to-speech (`TtsManager`), plus floating orb HUD & Quick Settings tile integration.
 
-| Item | Value |
-|---|---|
-| Gradle | 8.10.2 (Kotlin DSL, version catalog) |
-| Android Gradle Plugin | 8.7.3 |
-| Kotlin | 2.0.21 (+ Compose compiler plugin) |
-| Jetpack Compose BOM | 2024.10.01 |
-| minSdk / targetSdk / compileSdk | 28 / 35 / 35 |
-| UI | Compose + Material 3 + Material Icons Extended |
-| Theme | Dark cyberpunk (bg `#050b14`, cyan `#06b6d4`) |
+## Project Structure
 
-## Project layout
-
-```
-.
-├── .github/workflows/android-build.yml   # CI: builds + uploads debug APK
+```text
+Project_Waifu_Android/
 ├── app/
-│   ├── build.gradle.kts
-│   ├── proguard-rules.pro
-│   └── src/main/
-│       ├── AndroidManifest.xml           # INTERNET permission only (for now)
-│       ├── java/com/phoesai/waifuagent/
-│       │   ├── MainActivity.kt           # dark cyberpunk starter screen
-│       │   └── ui/theme/Theme.kt         # Material 3 dark theme
-│       └── res/                          # strings, colors, themes, launcher icon, font/ (reserved for Noto Sans Myanmar)
-├── docs/fonts/README.md                  # placeholder: how to bundle Noto Sans Myanmar later (kept OUT of res/font/ — aapt2 rejects .md there)
-├── build.gradle.kts                      # root build file (plugin aliases)
-├── settings.gradle.kts
-├── gradle/
-│   ├── libs.versions.toml                # version catalog
-│   └── wrapper/                         # gradlew + gradle-wrapper.jar (8.10.2)
-├── gradle.properties
-├── gradlew / gradlew.bat
-└── AGENTS.md, docs/UNIFIED_WAIFU_SPEC.md
+│   └── src/main/java/com/phoesai/waifuagent/
+│       ├── MainActivity.kt
+│       ├── data/           # ai, capture, channel, db, memory, proposals, reminders, safety, security, settings, sync, tools, voice
+│       ├── service/        # FloatingOrbService, Quick Settings tile, accessibility & assist services
+│       └── ui/
+│           ├── components/ # WaifuSideDrawer, ApprovalOverlay, NewProjectDialog, TelegramPairingDialog, HUD & Markdown
+│           ├── navigation/ # WaifuApp, AppTab, OverlayRoute, WaifuHeader, WaifuBottomBar
+│           ├── screens/    # Chat, Assistant, Brain, BrainGraph, Tools, Control, SettingsTree, AI Calls, Files, Browser, etc.
+│           └── theme/      # WaifuThemeTokens, WaifuGridBackdrop, WaifuThemeModifiers, WaifuPersona
+└── core/                   # Shared core utilities and domain models
 ```
 
-## Permissions (P1-1)
+## Build & CI
 
-Only `android.permission.INTERNET` is declared — required so later tasks can call
-cloud AI providers. Overlay (`SYSTEM_ALERT_WINDOW`), Accessibility
-(`BIND_ACCESSIBILITY_SERVICE`), and Assistant (`VOICE_ASSIST`) permissions will be
-added in their respective later tasks.
+Build the debug APK locally with Gradle:
 
-## How to download the APK from GitHub Actions
+```bash
+./gradlew assembleDebug
+```
 
-1. Push/merge to `main`, open a PR, or click **Actions → Android CI (Debug Build)
-   → Run workflow** (manual `workflow_dispatch`).
-2. Wait for the `build-debug-apk` job to finish (green check).
-3. Open the finished workflow run and scroll to **Artifacts** on the right.
-4. Click **`project-waifu-debug-apk`** to download `app-debug.apk`.
-5. Install on a device (or side-load) — e.g. `adb install app-debug.apk`.
+GitHub Actions (`Android CI (Debug Build)`) runs on every pull request and push to `main`.
 
-The artifact is produced by `actions/upload-artifact@v4` and expires per the
-repo/organization retention policy (default 90 days).
+## Security Notes
+
+- Least-privilege `AndroidManifest.xml` using explicit `<queries>` instead of `QUERY_ALL_PACKAGES`.
+- All remote channel commands (e.g., Telegram Bot DMs) enforce owner-only lock (`TELEGRAM_OWNER_ID`) and never bypass confirmation gates.
