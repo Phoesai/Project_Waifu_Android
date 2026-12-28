@@ -43,6 +43,9 @@ import com.phoesai.waifuagent.data.proposals.WaifuTool
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
+import com.phoesai.waifuagent.data.security.SecretId
+import com.phoesai.waifuagent.data.security.SecretResult
+import com.phoesai.waifuagent.data.security.SecretStatus
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
@@ -53,6 +56,7 @@ import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
 import com.phoesai.waifuagent.ui.components.NewProjectDialog
+import com.phoesai.waifuagent.ui.components.TelegramPairingDialog
 import com.phoesai.waifuagent.ui.components.WaifuSideDrawer
 import com.phoesai.waifuagent.ui.screens.AboutScreen
 import com.phoesai.waifuagent.ui.screens.AdvancedSettingsScreen
@@ -63,8 +67,8 @@ import com.phoesai.waifuagent.ui.screens.AssistantScreen
 import com.phoesai.waifuagent.ui.screens.BackupDataScreen
 import com.phoesai.waifuagent.ui.screens.BrainGraphScreen
 import com.phoesai.waifuagent.ui.screens.BrainScreen
-import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.screens.BrowserStartScreen
+import com.phoesai.waifuagent.ui.screens.ChannelUiStatus
 import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
 import com.phoesai.waifuagent.ui.screens.ControlScreen
@@ -76,6 +80,8 @@ import com.phoesai.waifuagent.ui.screens.SettingsTreeScreen
 import com.phoesai.waifuagent.ui.screens.TeachMeOnceScreen
 import com.phoesai.waifuagent.ui.screens.ToolRequester
 import com.phoesai.waifuagent.ui.screens.ToolsScreen
+import com.phoesai.waifuagent.ui.screens.defaultMessagingChannels
+import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
 import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
