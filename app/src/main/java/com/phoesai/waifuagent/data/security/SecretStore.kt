@@ -31,7 +31,9 @@ enum class SecretId(val storageKey: String, val label: String) {
     GROQ_API_KEY("groq_api_key", "Groq Fallback"),
     OPENROUTER_API_KEY("openrouter_api_key", "OpenRouter :free Fallback"),
     TURSO_DB_URL("turso_db_url", "Turso libSQL URL"),
-    TURSO_AUTH_TOKEN("turso_auth_token", "Turso Auth Token");
+    TURSO_AUTH_TOKEN("turso_auth_token", "Turso Auth Token"),
+    TELEGRAM_BOT_TOKEN("telegram_bot_token", "Telegram Bot Token"),
+    TELEGRAM_OWNER_ID("telegram_owner_id", "Telegram Owner ID");
 
     companion object {
         /** The AI provider keys counted by the header badge. */
