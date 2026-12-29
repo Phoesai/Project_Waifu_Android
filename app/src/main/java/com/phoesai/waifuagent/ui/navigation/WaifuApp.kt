@@ -286,7 +286,15 @@ fun WaifuApp(
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                    topBar = { WaifuHeader(tab, persona, secretStatuses, onPersonaSelected = selectPersona) },
+                    topBar = {
+                        WaifuHeader(
+                            tab = tab,
+                            persona = persona,
+                            secretStatuses = secretStatuses,
+                            onPersonaSelected = selectPersona,
+                            onMenuClick = { appScope.launch { drawerState.open() } },
+                        )
+                    },
                     bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
                 ) { barPadding ->
                     // The bars already cover the system bars, so what is left for safeDrawingPadding()
