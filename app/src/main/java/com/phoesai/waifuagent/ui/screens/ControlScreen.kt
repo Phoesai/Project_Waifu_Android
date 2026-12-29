@@ -325,30 +325,32 @@ private fun TursoSyncSection(
                 color = WaifuPalette.DangerText,
             )
         }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Button(
-                onClick = onSyncNow,
-                enabled = tursoConfigured && !isBusy,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(if (syncState.phase == SyncPhase.SYNCING) "Syncing…" else "Sync Now", maxLines = 1, softWrap = false)
+                Button(
+                    onClick = onSyncNow,
+                    enabled = tursoConfigured && !isBusy,
+                    modifier = Modifier.weight(1f).heightIn(min = MinTouchTarget),
+                ) {
+                    Text(if (syncState.phase == SyncPhase.SYNCING) "Syncing…" else "Sync Now", maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onFullPull,
+                    enabled = tursoConfigured && !isBusy,
+                    modifier = Modifier.weight(1f).heightIn(min = MinTouchTarget),
+                ) {
+                    Text("Full Pull", maxLines = 1, softWrap = false)
+                }
             }
             OutlinedButton(
                 onClick = onTest,
                 enabled = tursoConfigured && !isBusy,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
+                modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
             ) {
                 Text("Test Connection", maxLines = 1, softWrap = false)
-            }
-            OutlinedButton(
-                onClick = onFullPull,
-                enabled = tursoConfigured && !isBusy,
-                modifier = Modifier.heightIn(min = MinTouchTarget),
-            ) {
-                Text("Full Pull", maxLines = 1, softWrap = false)
             }
         }
         listOf(SecretId.TURSO_DB_URL, SecretId.TURSO_AUTH_TOKEN).forEach { id ->
