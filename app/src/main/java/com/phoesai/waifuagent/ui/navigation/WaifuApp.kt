@@ -73,6 +73,7 @@ import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
 import com.phoesai.waifuagent.ui.screens.ControlScreen
 import com.phoesai.waifuagent.ui.screens.FilesManagerScreen
+import com.phoesai.waifuagent.ui.screens.ManagedFileItem
 import com.phoesai.waifuagent.ui.screens.MessagingChannelsScreen
 import com.phoesai.waifuagent.ui.screens.PhoneSettingsScreen
 import com.phoesai.waifuagent.ui.screens.ScheduledTaskComposerScreen
@@ -81,6 +82,7 @@ import com.phoesai.waifuagent.ui.screens.TeachMeOnceScreen
 import com.phoesai.waifuagent.ui.screens.ToolRequester
 import com.phoesai.waifuagent.ui.screens.ToolsScreen
 import com.phoesai.waifuagent.ui.screens.defaultMessagingChannels
+import com.phoesai.waifuagent.ui.screens.loadLocalManagedFiles
 import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
 import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
@@ -454,10 +456,33 @@ fun WaifuApp(
                             activeOverlay = null
                         },
                     )
-                    OverlayRoute.FILES_MANAGER -> FilesManagerScreen(
-                        persona = persona,
-                        onBack = { activeOverlay = null },
-                    )
+                    OverlayRoute.FILES_MANAGER -> {
+                        var localFiles by remember { mutableStateOf<List<ManagedFileItem>>(emptyList()) }
+                        LaunchedEffect(appContext) {
+                            localFiles = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                                loadLocalManagedFiles(appContext)
+                            }
+                        }
+                        FilesManagerScreen(
+                            persona = persona,
+                            files = localFiles,
+                            onBack = { activeOverlay = null },
+                            onFileClick = { file ->
+                                Toast.makeText(
+                                    appContext,
+                                    "${file.name} (${file.sizeLabel}) · ${file.sourceLabel}",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onSelectionConfirmed = { ids ->
+                                Toast.makeText(
+                                    appContext,
+                                    "${ids.size} file(s) selected",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    }
                     OverlayRoute.AI_CALLS_ANSWER -> AiCallsAnswerScreen(
                         persona = persona,
                         onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
