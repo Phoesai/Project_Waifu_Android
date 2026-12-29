@@ -448,10 +448,33 @@ fun WaifuApp(
                             activeOverlay = null
                         },
                     )
-                    OverlayRoute.FILES_MANAGER -> FilesManagerScreen(
-                        persona = persona,
-                        onBack = { activeOverlay = null },
-                    )
+                    OverlayRoute.FILES_MANAGER -> {
+                        var localFiles by remember { mutableStateOf<List<ManagedFileItem>>(emptyList()) }
+                        LaunchedEffect(appContext) {
+                            localFiles = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                                loadLocalManagedFiles(appContext)
+                            }
+                        }
+                        FilesManagerScreen(
+                            persona = persona,
+                            files = localFiles,
+                            onBack = { activeOverlay = null },
+                            onFileClick = { file ->
+                                Toast.makeText(
+                                    appContext,
+                                    "${file.name} (${file.sizeLabel}) · ${file.sourceLabel}",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onSelectionConfirmed = { ids ->
+                                Toast.makeText(
+                                    appContext,
+                                    "${ids.size} file(s) selected",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        )
+                    }
                     OverlayRoute.AI_CALLS_ANSWER -> AiCallsAnswerScreen(
                         persona = persona,
                         onBack = { activeOverlay = OverlayRoute.SETTINGS_TREE },
