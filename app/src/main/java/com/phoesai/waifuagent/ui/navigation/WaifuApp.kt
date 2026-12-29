@@ -73,6 +73,7 @@ import com.phoesai.waifuagent.ui.screens.ChatController
 import com.phoesai.waifuagent.ui.screens.ChatScreen
 import com.phoesai.waifuagent.ui.screens.ControlScreen
 import com.phoesai.waifuagent.ui.screens.FilesManagerScreen
+import com.phoesai.waifuagent.ui.screens.ManagedFileItem
 import com.phoesai.waifuagent.ui.screens.MessagingChannelsScreen
 import com.phoesai.waifuagent.ui.screens.PhoneSettingsScreen
 import com.phoesai.waifuagent.ui.screens.ScheduledTaskComposerScreen
@@ -81,6 +82,7 @@ import com.phoesai.waifuagent.ui.screens.TeachMeOnceScreen
 import com.phoesai.waifuagent.ui.screens.ToolRequester
 import com.phoesai.waifuagent.ui.screens.ToolsScreen
 import com.phoesai.waifuagent.ui.screens.defaultMessagingChannels
+import com.phoesai.waifuagent.ui.screens.loadLocalManagedFiles
 import com.phoesai.waifuagent.ui.screens.mapBrainGraphNodes
 import com.phoesai.waifuagent.ui.theme.ProjectWaifuTheme
 import com.phoesai.waifuagent.ui.theme.WaifuBackdrop
