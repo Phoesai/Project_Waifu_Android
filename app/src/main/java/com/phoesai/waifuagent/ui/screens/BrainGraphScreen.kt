@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -192,7 +195,8 @@ fun BrainGraphScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BrainNodeCategory.entries.forEach { category ->
@@ -372,7 +376,10 @@ private fun GraphCanvasView(
 ) {
     val nodeById = remember(nodes) { nodes.associateBy { it.id } }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val canvasWidth = maxWidth
+        val canvasHeight = maxHeight
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
@@ -425,6 +432,42 @@ private fun GraphCanvasView(
                 drawCircle(color = color.copy(alpha = if (isSelected) 0.35f else 0.18f), radius = (if (isSelected) 22.dp else 16.dp).toPx(), center = pos)
                 drawCircle(color = color, radius = (if (isSelected) 11.dp else 8.dp).toPx(), center = pos, style = Stroke(width = 2.dp.toPx()))
                 drawCircle(color = color, radius = 3.dp.toPx(), center = pos)
+            }
+        }
+
+        // Short title labels positioned right beneath each orbital node
+        nodes.forEach { node ->
+            val color = when (node.category) {
+                BrainNodeCategory.DECISIONS -> WaifuThemeTokens.CrimsonPrimary
+                BrainNodeCategory.PROJECTS -> WaifuThemeTokens.GoldHighlight
+                else -> accentColor
+            }
+            val isSelected = node.id == selectedNodeId
+            val xDp = (canvasWidth / 2f) + (canvasWidth * 0.8f * zoom) * (node.xFraction - 0.5f)
+            val yDp = (canvasHeight / 2f) + (canvasHeight * 0.8f * zoom) * (node.yFraction - 0.5f)
+            val clampedX = (xDp - 52.dp).coerceIn(8.dp, (canvasWidth - 112.dp).coerceAtLeast(8.dp))
+            val clampedY = (yDp + 18.dp).coerceIn(8.dp, (canvasHeight - 64.dp).coerceAtLeast(8.dp))
+            Box(
+                modifier = Modifier
+                    .offset(x = clampedX, y = clampedY)
+                    .widthIn(max = 104.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                    .border(
+                        1.dp,
+                        if (isSelected) color else color.copy(alpha = 0.4f),
+                        RoundedCornerShape(6.dp),
+                    )
+                    .clickable { onNodeSelect(node) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = node.title,
+                    color = WaifuThemeTokens.InkPrimary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 

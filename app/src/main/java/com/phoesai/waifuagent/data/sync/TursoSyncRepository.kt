@@ -1070,7 +1070,7 @@ class TursoSyncRepository(
             is SecretResult.Success -> t.value?.trim().orEmpty()
         }
         if (url.isEmpty() || token.isEmpty()) {
-            return TursoResult.Failure("Save both Turso libSQL URL and Turso Auth Token above first.")
+            return TursoResult.Failure("Save both Turso libSQL URL and Turso Auth Token in Control tab first.")
         }
         return TursoResult.Success(TursoCredentials(url = url, token = token))
     }

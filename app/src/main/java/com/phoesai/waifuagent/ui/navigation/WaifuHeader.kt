@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,6 +42,7 @@ fun WaifuHeader(
     persona: WaifuPersona,
     secretStatuses: Map<SecretId, SecretStatus>,
     onPersonaSelected: (WaifuPersona) -> Unit,
+    onMenuClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWaifuColors.current
@@ -53,6 +58,15 @@ fun WaifuHeader(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onMenuClick != null) {
+                IconButton(onClick = onMenuClick) {
+                    Icon(
+                        imageVector = Icons.Rounded.Menu,
+                        contentDescription = "Open menu",
+                        tint = colors.chipText,
+                    )
+                }
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = tab.title,
