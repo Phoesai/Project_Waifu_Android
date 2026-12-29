@@ -444,8 +444,54 @@ fun WaifuApp(
                         persona = persona,
                         onClose = { activeOverlay = null },
                         onSave = { draft ->
-                            Toast.makeText(appContext, "Saved draft: ${draft.prompt.take(32)}", Toast.LENGTH_SHORT).show()
-                            activeOverlay = null
+                            val now = Instant.now()
+                            val zone = ReminderTimes.zoneOf(settings.timezone)
+                            val dueAt = when {
+                                draft.timeLabel.equals("In 15 min", ignoreCase = true) -> now.plusSeconds(15 * 60)
+                                draft.timeLabel.equals("In 1 hr", ignoreCase = true) -> now.plusSeconds(60 * 60)
+                                draft.timeLabel.equals("Tonight 9:00 PM", ignoreCase = true) -> {
+                                    val today9 = now.atZone(zone).toLocalDate().atTime(21, 0).atZone(zone).toInstant()
+                                    if (today9.isAfter(now)) today9 else today9.plusSeconds(86_400)
+                                }
+                                draft.timeLabel.equals("Tomorrow 9:00 AM", ignoreCase = true) ->
+                                    ReminderTimes.tomorrowMorning(now, zone)
+                                else -> now.plusSeconds(60 * 60)
+                            }
+                            val description = buildString {
+                                append(draft.mode.label)
+                                append(" · ")
+                                append(draft.recurrence.label)
+                                if (draft.condition.isNotBlank()) append(" · If: ${draft.condition}")
+                                if (draft.timeWindow.isNotBlank()) append(" · Window: ${draft.timeWindow}")
+                                if (draft.waitUntilIdle) append(" · Wait until idle")
+                                if (draft.allowCall) append(" · Allow call")
+                            }
+                            appScope.launch {
+                                when (
+                                    val res = repository.createReminder(
+                                        title = draft.prompt.trim(),
+                                        description = description,
+                                        reminderTimeUtcIso = ReminderTimes.toUtcIso(dueAt),
+                                        personaId = persona.id,
+                                    )
+                                ) {
+                                    is DbResult.Failure -> {
+                                        Toast.makeText(appContext, res.message, Toast.LENGTH_LONG).show()
+                                    }
+                                    is DbResult.Success -> {
+                                        val scheduleRes = reminderScheduler.schedule(res.value)
+                                        val formatted = ReminderTimes.format(dueAt, zone)
+                                        val modeTag = if (draft.mode == ScheduledTaskMode.RUN_TASK) "Task" else "Reminder"
+                                        Toast.makeText(
+                                            appContext,
+                                            "$modeTag saved for $formatted. ${scheduleRes.describe()}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                        activeOverlay = null
+                                        tab = AppTab.ASSISTANT
+                                    }
+                                }
+                            }
                         },
                     )
                     OverlayRoute.FILES_MANAGER -> FilesManagerScreen(
