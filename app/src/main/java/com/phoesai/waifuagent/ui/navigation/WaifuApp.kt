@@ -42,6 +42,8 @@ import com.phoesai.waifuagent.data.proposals.RequestResult
 import com.phoesai.waifuagent.data.proposals.WaifuTool
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
+import com.phoesai.waifuagent.data.reminders.describe
+import com.phoesai.waifuagent.ui.screens.ScheduledTaskMode
 import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
 import com.phoesai.waifuagent.data.security.SecretId
 import com.phoesai.waifuagent.data.security.SecretResult
