@@ -195,7 +195,8 @@ fun BrainGraphScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BrainNodeCategory.entries.forEach { category ->
