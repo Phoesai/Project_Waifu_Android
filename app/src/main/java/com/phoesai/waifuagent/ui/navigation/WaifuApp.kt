@@ -472,7 +472,7 @@ fun WaifuApp(
                                         title = draft.prompt.trim(),
                                         description = description,
                                         reminderTimeUtcIso = ReminderTimes.toUtcIso(dueAt),
-                                        personaId = persona.id,
+                                        agentId = persona.id,
                                     )
                                 ) {
                                     is DbResult.Failure -> {
