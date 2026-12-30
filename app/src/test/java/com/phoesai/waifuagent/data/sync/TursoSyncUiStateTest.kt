@@ -1,10 +1,13 @@
 package com.phoesai.waifuagent.data.sync
 
+import com.phoesai.waifuagent.core.SyncPushResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TursoSyncUiStateTest {
@@ -95,5 +98,37 @@ class TursoSyncUiStateTest {
         val afterOffline = combined.first()
         assertEquals(SyncPhase.OFFLINE, afterOffline.phase)
         assertEquals(2, afterOffline.pendingChanges)
+    }
+
+    @Test
+    fun mapsTursoSyncSuccessToSyncedWithSummary() {
+        val result = mapTursoSyncToPushResult(TursoResult.Success("Pushed 3 · Pulled 1 · Updated 0"))
+
+        assertEquals(SyncPushResult.Synced("Pushed 3 · Pulled 1 · Updated 0"), result)
+    }
+
+    @Test
+    fun mapsMissingCredentialsToSkippedOffline() {
+        val result = mapTursoSyncToPushResult(
+            result = TursoResult.Failure("Save both Turso libSQL URL and Turso Auth Token in Control tab first."),
+            missingCredentials = true,
+        )
+
+        assertSame(SyncPushResult.SkippedOffline, result)
+    }
+
+    @Test
+    fun mapsRealFailureToFailedPreservingMessageOrCause() {
+        val messageFailure = mapTursoSyncToPushResult(TursoResult.Failure("HTTP 401 (auth rejected)"))
+        assertTrue(messageFailure is SyncPushResult.Failed)
+        assertEquals("HTTP 401 (auth rejected)", (messageFailure as SyncPushResult.Failed).error.message)
+
+        val rootCause = IllegalArgumentException("bad payload")
+        val causeFailure = mapTursoSyncToPushResult(
+            result = TursoResult.Failure("Sync failed (IllegalArgumentException)."),
+            cause = rootCause,
+        )
+        assertTrue(causeFailure is SyncPushResult.Failed)
+        assertSame(rootCause, (causeFailure as SyncPushResult.Failed).error)
     }
 }
