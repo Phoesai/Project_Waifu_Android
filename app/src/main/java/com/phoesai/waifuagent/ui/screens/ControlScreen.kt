@@ -62,6 +62,8 @@ import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.TtsAvailability
 import com.phoesai.waifuagent.data.voice.TtsManager
+import com.phoesai.waifuagent.ui.AiDiagnosticsState
+import com.phoesai.waifuagent.ui.DiagnosticsSheet
 import com.phoesai.waifuagent.ui.navigation.PersonaSwitcher
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
