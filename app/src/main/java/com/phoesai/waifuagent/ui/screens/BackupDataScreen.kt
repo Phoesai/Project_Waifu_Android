@@ -26,7 +26,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +46,8 @@ import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.liquidGlass
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Real on-device storage usage measured directly from the app's private directories.
@@ -84,13 +90,16 @@ fun BackupDataScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val storage = remember(context) {
-        val dbDir = context.getDatabasePath("waifu.db").parentFile
-        AppStorageBreakdown(
-            databaseBytes = directorySizeBytes(dbDir),
-            filesBytes = directorySizeBytes(context.filesDir),
-            cacheBytes = directorySizeBytes(context.cacheDir),
-        )
+    var storage by remember(context) { mutableStateOf<AppStorageBreakdown?>(null) }
+    LaunchedEffect(context) {
+        storage = withContext(Dispatchers.IO) {
+            val dbDir = context.getDatabasePath("waifu.db").parentFile
+            AppStorageBreakdown(
+                databaseBytes = directorySizeBytes(dbDir),
+                filesBytes = directorySizeBytes(context.filesDir),
+                cacheBytes = directorySizeBytes(context.cacheDir),
+            )
+        }
     }
 
     WaifuGridBackdrop(
@@ -186,15 +195,24 @@ fun BackupDataScreen(
                     .liquidGlass(accentColor = persona.secondaryAccent, cornerRadius = 14.dp)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
-                StorageRow(label = "Room Database", value = formatBytes(storage.databaseBytes))
+                StorageRow(
+                    label = "Room Database",
+                    value = storage?.let { formatBytes(it.databaseBytes) } ?: "...",
+                )
                 HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
-                StorageRow(label = "App Files", value = formatBytes(storage.filesBytes))
+                StorageRow(
+                    label = "App Files",
+                    value = storage?.let { formatBytes(it.filesBytes) } ?: "...",
+                )
                 HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
-                StorageRow(label = "Cache", value = formatBytes(storage.cacheBytes))
+                StorageRow(
+                    label = "Cache",
+                    value = storage?.let { formatBytes(it.cacheBytes) } ?: "...",
+                )
                 HorizontalDivider(color = persona.primaryAccent.copy(alpha = 0.35f))
                 StorageRow(
                     label = "Total",
-                    value = formatBytes(storage.totalBytes),
+                    value = storage?.let { formatBytes(it.totalBytes) } ?: "...",
                     highlight = true,
                     accent = persona.primaryAccent,
                 )

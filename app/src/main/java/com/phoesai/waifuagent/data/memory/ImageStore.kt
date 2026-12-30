@@ -22,14 +22,16 @@ import kotlinx.coroutines.withContext
  * Never store secrets in `attachments/`.
  */
 class ImageStore(context: Context) {
-    private val attachmentsDir: File = File(context.applicationContext.filesDir, "attachments").apply {
-        mkdirs()
+    private val attachmentsDir: File = File(context.applicationContext.filesDir, "attachments")
+
+    private fun ensureAttachmentsDir(): File = attachmentsDir.apply {
+        if (!exists()) mkdirs()
     }
 
     suspend fun persistEncoded(encoded: EncodedImage): Result<String> = withContext(Dispatchers.IO) {
         try {
             val bytes = Base64.decode(encoded.base64, Base64.NO_WRAP)
-            val file = File(attachmentsDir, "${UUID.randomUUID()}.jpg")
+            val file = File(ensureAttachmentsDir(), "${UUID.randomUUID()}.jpg")
             file.writeBytes(bytes)
             Result.success(file.absolutePath)
         } catch (e: CancellationException) {

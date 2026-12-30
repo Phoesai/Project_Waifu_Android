@@ -29,6 +29,8 @@ import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,6 +46,20 @@ data class ContextSlice(
 )
 
 /**
+ * Executes [localWipe] while holding [lock], then invokes [afterWipe] strictly outside [lock]
+ * so external sync or UI notifications can never deadlock with local wipe operations.
+ */
+internal suspend fun <T> runLockSafeWipe(
+    lock: Mutex,
+    localWipe: suspend () -> DbResult<T>,
+    afterWipe: suspend (DbResult<T>) -> Unit = {},
+): DbResult<T> {
+    val result = lock.withLock { localWipe() }
+    afterWipe(result)
+    return result
+}
+
+/**
  * Offline-first facade over Room DAOs.
  * All writes run on [Dispatchers.IO]. Level 0 invariants are strictly read-only outside initial seed.
  */
@@ -51,6 +67,7 @@ class WaifuRepository(
     private val db: WaifuDatabase,
     val imageStore: ImageStore,
 ) {
+    private val wipeMutex = Mutex()
     private val memoryDao = db.memoryDao()
     private val conversationDao = db.conversationDao()
     private val messageDao = db.messageDao()
@@ -249,19 +266,31 @@ class WaifuRepository(
         }
     }
 
-    suspend fun softDeleteConversationMessages(conversationId: String): DbResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val active = messageDao.getActiveMessages(conversationId)
-            val imagePaths = active.mapNotNull { extractLocalImagePath(it.metadata) }
-            messageDao.softDeleteByConversation(conversationId, nowIsoUtc())
-            if (imagePaths.isNotEmpty()) {
-                imageStore.deleteFiles(imagePaths)
-            }
-            DbResult.Success(Unit)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to clear conversation (${e.javaClass.simpleName})")
-            DbResult.Failure("Failed to clear chat: ${e.message ?: e.javaClass.simpleName}")
-        }
+    suspend fun softDeleteConversationMessages(
+        conversationId: String,
+        onAfterWipe: suspend (DbResult<Unit>) -> Unit = {},
+    ): DbResult<Unit> = withContext(Dispatchers.IO) {
+        runLockSafeWipe(
+            lock = wipeMutex,
+            localWipe = {
+                try {
+                    val imagePaths = db.withTransaction {
+                        val active = messageDao.getActiveMessages(conversationId)
+                        val paths = active.mapNotNull { extractLocalImagePath(it.metadata) }
+                        messageDao.softDeleteByConversation(conversationId, nowIsoUtc())
+                        paths
+                    }
+                    if (imagePaths.isNotEmpty()) {
+                        imageStore.deleteFiles(imagePaths)
+                    }
+                    DbResult.Success(Unit)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to clear conversation (${e.javaClass.simpleName})")
+                    DbResult.Failure("Failed to clear chat: ${e.message ?: e.javaClass.simpleName}")
+                }
+            },
+            afterWipe = onAfterWipe,
+        )
     }
 
     suspend fun countActiveMessages(conversationId: String): DbResult<Int> = withContext(Dispatchers.IO) {
@@ -381,13 +410,24 @@ class WaifuRepository(
     }
 
     /** Soft-deletes L1-L7 and returns how many. L0 is untouched. Only call through ProposalExecutor (P6). */
-    suspend fun softDeleteNonL0Memories(): DbResult<Int> = withContext(Dispatchers.IO) {
-        try {
-            DbResult.Success(memoryDao.softDeleteAllNonZero(nowIsoUtc()))
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to wipe memories (${e.javaClass.simpleName})")
-            DbResult.Failure("Failed to wipe memories: ${e.message ?: e.javaClass.simpleName}")
-        }
+    suspend fun softDeleteNonL0Memories(
+        onAfterWipe: suspend (DbResult<Int>) -> Unit = {},
+    ): DbResult<Int> = withContext(Dispatchers.IO) {
+        runLockSafeWipe(
+            lock = wipeMutex,
+            localWipe = {
+                try {
+                    val deletedCount = db.withTransaction {
+                        memoryDao.softDeleteAllNonZero(nowIsoUtc())
+                    }
+                    DbResult.Success(deletedCount)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to wipe memories (${e.javaClass.simpleName})")
+                    DbResult.Failure("Failed to wipe memories: ${e.message ?: e.javaClass.simpleName}")
+                }
+            },
+            afterWipe = onAfterWipe,
+        )
     }
 
     suspend fun countActiveNonL0Memories(): DbResult<Int> = withContext(Dispatchers.IO) {
