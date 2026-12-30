@@ -82,6 +82,7 @@ fun ToolsScreen(
     onSendToChat: (ScreenReadResult.Success) -> Unit,
     onOpenControl: () -> Unit,
     onReviewProposal: (ActionProposalEntity) -> Unit,
+    onApproveProposal: (ActionProposalEntity) -> Unit,
     onRejectProposal: (ActionProposalEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,7 +99,13 @@ fun ToolsScreen(
         AppLauncherCard(policy, requester)
         CallSmsCard(requester)
         SectionTitle("ACTION AUDIT")
-        ActionAuditSection(proposals, timezone, onReview = onReviewProposal, onReject = onRejectProposal)
+        ActionAuditSection(
+            proposals = proposals,
+            timezone = timezone,
+            onReview = onReviewProposal,
+            onApprove = onApproveProposal,
+            onReject = onRejectProposal,
+        )
     }
 }
 

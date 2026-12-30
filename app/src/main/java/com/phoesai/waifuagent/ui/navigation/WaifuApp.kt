@@ -41,6 +41,7 @@ import com.phoesai.waifuagent.data.proposals.ProposalExecutor
 import com.phoesai.waifuagent.data.proposals.ProposalStatus
 import com.phoesai.waifuagent.data.proposals.RequestResult
 import com.phoesai.waifuagent.data.proposals.WaifuTool
+import com.phoesai.waifuagent.data.proposals.effectiveRisk
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.reminders.describe
@@ -394,6 +395,15 @@ fun WaifuApp(
                                         },
                                         onOpenControl = { tab = AppTab.CONTROL },
                                         onReviewProposal = { activeApprovalId = it.id },
+                                        onApproveProposal = { proposal ->
+                                            if (proposal.effectiveRisk.needsTwoSteps) {
+                                                activeApprovalId = proposal.id
+                                            } else {
+                                                appScope.launch {
+                                                    showResult(executor.approve(proposal.id, confirmedStepTwo = false))
+                                                }
+                                            }
+                                        },
                                         onRejectProposal = { cancelProposal(it.id) },
                                     )
                                 }
