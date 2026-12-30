@@ -185,6 +185,33 @@ class TursoSyncRepository(
             initialValue = _state.value,
         )
 
+    /**
+     * Checks whether Turso credentials are configured off the Main Thread without
+     * overwriting active [SyncPhase.TESTING], [SyncPhase.SYNCING], or [SyncPhase.ERROR] states.
+     */
+    suspend fun refreshCredentialStatus() = withContext(Dispatchers.IO) {
+        val initial = _state.value
+        if (initial.phase == SyncPhase.TESTING ||
+            initial.phase == SyncPhase.SYNCING ||
+            initial.phase == SyncPhase.ERROR
+        ) {
+            return@withContext
+        }
+        when (readCredentials()) {
+            is CredentialsResult.Missing -> {
+                val updated = applyCredentialStatus(_state.value, credentialsPresent = false)
+                if (updated != _state.value) {
+                    prefs.edit().remove(KEY_LAST_ERROR).apply()
+                    _state.value = updated
+                }
+            }
+            is CredentialsResult.Present -> {
+                _state.value = applyCredentialStatus(_state.value, credentialsPresent = true)
+            }
+            is CredentialsResult.Error -> Unit
+        }
+    }
+
     suspend fun testConnection(): TursoResult<Unit> = withContext(Dispatchers.IO) {
         if (!mutex.tryLock()) {
             return@withContext TursoResult.Failure("Sync or connection test already running.")
@@ -193,7 +220,7 @@ class TursoSyncRepository(
             _state.value = _state.value.copy(phase = SyncPhase.TESTING, lastError = null, lastTestResult = null)
             val creds = when (val c = readCredentials()) {
                 is CredentialsResult.Missing -> {
-                    failTest(c.message)
+                    markOfflineUnconfigured()
                     return@withContext TursoResult.Failure(c.message)
                 }
                 is CredentialsResult.Error -> {
