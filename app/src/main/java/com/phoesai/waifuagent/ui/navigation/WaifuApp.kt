@@ -61,6 +61,7 @@ import com.phoesai.waifuagent.data.voice.TtsState
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.service.HologramState
 import com.phoesai.waifuagent.service.OrbState
+import com.phoesai.waifuagent.ui.deriveAiDiagnostics
 import com.phoesai.waifuagent.ui.components.AICoreState
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
 import com.phoesai.waifuagent.ui.components.NewProjectDialog
