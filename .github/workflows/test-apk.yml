@@ -1,0 +1,100 @@
+name: Test APK (Fast ARM64 Dev Build)
+
+# Manual dispatch workflow for fast side-by-side ARM64 debug APK builds published to dev-latest.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-dev-arm64-apk:
+    name: Build Dev ARM64 APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Android SDK packages (android-35)
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Set up Gradle (with caching)
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-cleanup: on-success
+
+      - name: Run unit tests and assemble ARM64 dev debug APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PdevInstall -Parm64Only --stacktrace
+
+      - name: Package APK and generate SHA256SUMS.txt
+        id: package
+        run: |
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          APK_NAME="ProjectWaifu-Dev-arm64-${SHORT_SHA}.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload ARM64 dev APK and checksum artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-waifu-dev-arm64-${{ steps.package.outputs.short_sha }}
+          path: |
+            dist/${{ steps.package.outputs.apk_name }}
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish or update dev-latest pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_NAME: ${{ steps.package.outputs.apk_name }}
+          SHORT_SHA: ${{ steps.package.outputs.short_sha }}
+        run: |
+          TAG="dev-latest"
+          TITLE="Project Waifu Dev ARM64 (latest)"
+          NOTES="Automated debug ARM64 dev build from commit \`${SHORT_SHA}\` (\`${{ github.ref_name }}\`).\n\n- Flags: \`-PdevInstall -Parm64Only\`\n- File: \`${APK_NAME}\`\n- Checksum: \`SHA256SUMS.txt\`"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            OLD_ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+            while IFS= read -r asset; do
+              if [ -n "$asset" ]; then
+                gh release delete-asset "$TAG" "$asset" --yes
+              fi
+            done <<< "$OLD_ASSETS"
+            gh release edit "$TAG" --title "$TITLE" --notes "$(printf '%b' "$NOTES")" --prerelease --target "${{ github.sha }}"
+          else
+            gh release create "$TAG" --title "$TITLE" --notes "$(printf '%b' "$NOTES")" --prerelease --target "${{ github.sha }}"
+          fi
+          gh release upload "$TAG" "dist/${APK_NAME}" "dist/SHA256SUMS.txt" --clobber
+
+      - name: Upload test & lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-waifu-dev-arm64-reports
+          path: |
+            **/build/test-results/**
+            **/build/reports/tests/**
+            app/build/reports/lint-results-debug.html
+          retention-days: 7
+          if-no-files-found: ignore
