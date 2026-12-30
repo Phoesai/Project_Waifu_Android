@@ -117,7 +117,6 @@ fun WaifuApp(
 ) {
     val settings by settingsRepository.settings.collectAsStateWithLifecycle()
     val secretStatuses by secretStore.statuses.collectAsStateWithLifecycle()
-    val pendingSyncCount by repository.observePendingSyncCount().collectAsStateWithLifecycle(initialValue = 0)
     var tab by rememberSaveable { mutableStateOf(AppTab.CHAT) }
     var activeOverlay by rememberSaveable { mutableStateOf<OverlayRoute?>(null) }
     var showNewProjectDialog by rememberSaveable { mutableStateOf(false) }
@@ -129,6 +128,10 @@ fun WaifuApp(
     val tabStates = rememberSaveableStateHolder()
     val persona = WaifuPersona.fromId(settings.activePersonaId)
     val appScope = rememberCoroutineScope()
+    val syncUiStateFlow = remember(tursoSync, repository, appScope) {
+        tursoSync.observeUiState(repository.observePendingSyncCount(), appScope)
+    }
+    val syncUiState by syncUiStateFlow.collectAsStateWithLifecycle()
     val updateSettings: ((AppSettings) -> AppSettings) -> Unit = { transform ->
         settingsRepository.update(transform)
         val updated = settingsRepository.settings.value
@@ -369,6 +372,7 @@ fun WaifuApp(
                                 AppTab.BRAIN -> BrainScreen(
                                     repository = repository,
                                     tursoSync = tursoSync,
+                                    syncUiState = syncUiState,
                                     activePersona = persona,
                                     onSyncCompleted = onSyncCompleted,
                                 )
@@ -398,9 +402,9 @@ fun WaifuApp(
                                     secretStore = secretStore,
                                     secretStatuses = secretStatuses,
                                     tursoSync = tursoSync,
+                                    syncUiState = syncUiState,
                                     sttManager = sttManager,
                                     ttsManager = ttsManager,
-                                    pendingSyncCount = pendingSyncCount,
                                     safetyPolicy = safetyPolicy,
                                     requester = requester,
                                     onPersonaSelected = selectPersona,

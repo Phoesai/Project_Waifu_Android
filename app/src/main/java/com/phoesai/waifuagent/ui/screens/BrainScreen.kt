@@ -47,6 +47,7 @@ import com.phoesai.waifuagent.data.db.MemoryRecordEntity
 import com.phoesai.waifuagent.data.memory.DbResult
 import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.sync.SyncPhase
+import com.phoesai.waifuagent.data.sync.SyncUiState
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
@@ -99,6 +100,7 @@ private fun parseTagsJson(raw: String?): List<String> {
 fun BrainScreen(
     repository: WaifuRepository,
     tursoSync: TursoSyncRepository,
+    syncUiState: SyncUiState,
     activePersona: WaifuPersona,
     onSyncCompleted: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,10 +122,19 @@ fun BrainScreen(
 
     var showDecisionDialog by remember { mutableStateOf(false) }
 
-    val pendingSyncCount by repository.observePendingSyncCount()
-        .collectAsStateWithLifecycle(initialValue = 0)
-    val syncState by tursoSync.state.collectAsStateWithLifecycle()
+    val syncState = syncUiState
     val isSyncing = syncState.phase == SyncPhase.SYNCING || syncState.phase == SyncPhase.TESTING
+    val (syncBadgeLabel, syncBadgeTone) = when {
+        syncState.phase == SyncPhase.SYNCING -> "SYNCING" to ChipTone.WARNING
+        syncState.phase == SyncPhase.TESTING -> "TESTING" to ChipTone.WARNING
+        syncState.phase == SyncPhase.OFFLINE -> "OFFLINE" to ChipTone.NEUTRAL
+        syncState.phase == SyncPhase.ERROR -> "ERROR" to ChipTone.ERROR
+        syncState.phase == SyncPhase.PENDING || syncState.pendingChanges > 0 ->
+            "PENDING: ${syncState.pendingChanges}" to ChipTone.WARNING
+        syncState.phase == SyncPhase.OK && syncState.lastSyncAt != null ->
+            "SYNCED" to ChipTone.SUCCESS
+        else -> "PENDING: ${syncState.pendingChanges}" to ChipTone.NEUTRAL
+    }
 
     val memories by remember(levelFilter, searchQuery) {
         repository.observeMemories(levelFilter, searchQuery)
@@ -157,8 +168,8 @@ fun BrainScreen(
                     )
                 }
                 StatusChip(
-                    text = if (isSyncing) "SYNCING" else "PENDING: $pendingSyncCount",
-                    tone = if (pendingSyncCount > 0 || isSyncing) ChipTone.WARNING else ChipTone.NEUTRAL,
+                    text = syncBadgeLabel,
+                    tone = syncBadgeTone,
                 )
                 IconButton(
                     modifier = Modifier.size(MinTouchTarget),

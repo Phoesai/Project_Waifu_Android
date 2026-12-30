@@ -83,9 +83,9 @@ fun ControlScreen(
     secretStore: SecretStore,
     secretStatuses: Map<SecretId, SecretStatus>,
     tursoSync: TursoSyncRepository,
+    syncUiState: SyncUiState,
     sttManager: SttManager,
     ttsManager: TtsManager,
-    pendingSyncCount: Int,
     safetyPolicy: SafetyPolicyRepository,
     requester: ToolRequester,
     onPersonaSelected: (WaifuPersona) -> Unit,
@@ -95,7 +95,6 @@ fun ControlScreen(
 ) {
     val scope = rememberCoroutineScope()
     var actionError by remember { mutableStateOf<String?>(null) }
-    val syncState by tursoSync.state.collectAsStateWithLifecycle()
     val tursoConfigured = secretStatuses[SecretId.TURSO_DB_URL] is SecretStatus.Saved &&
         secretStatuses[SecretId.TURSO_AUTH_TOKEN] is SecretStatus.Saved
 
@@ -133,8 +132,7 @@ fun ControlScreen(
                 secretStatuses = secretStatuses,
                 secretStore = secretStore,
                 tursoConfigured = tursoConfigured,
-                pendingSyncCount = pendingSyncCount,
-                syncState = syncState,
+                syncState = syncUiState,
                 onError = { actionError = it },
                 onTest = { scope.launch { tursoSync.testConnection() } },
                 onSyncNow = {
@@ -244,7 +242,6 @@ private fun TursoSyncSection(
     secretStatuses: Map<SecretId, SecretStatus>,
     secretStore: SecretStore,
     tursoConfigured: Boolean,
-    pendingSyncCount: Int,
     syncState: SyncUiState,
     onError: (String?) -> Unit,
     onTest: () -> Unit,
@@ -252,6 +249,7 @@ private fun TursoSyncSection(
     onFullPull: () -> Unit,
 ) {
     val isBusy = syncState.phase == SyncPhase.SYNCING || syncState.phase == SyncPhase.TESTING
+    val pendingChanges = syncState.pendingChanges
     val statusLabel: String
     val statusTone: ChipTone
     when {
@@ -263,17 +261,21 @@ private fun TursoSyncSection(
             statusLabel = "TESTING"
             statusTone = ChipTone.WARNING
         }
-        !tursoConfigured -> {
-            statusLabel = "NOT CONFIGURED"
+        !tursoConfigured || syncState.phase == SyncPhase.OFFLINE -> {
+            statusLabel = "OFFLINE"
             statusTone = ChipTone.NEUTRAL
         }
         syncState.phase == SyncPhase.ERROR -> {
             statusLabel = "ERROR"
             statusTone = ChipTone.ERROR
         }
-        syncState.lastSyncAt != null -> {
-            statusLabel = if (pendingSyncCount == 0) "SYNCED" else "READY"
-            statusTone = if (pendingSyncCount == 0) ChipTone.SUCCESS else ChipTone.PERSONA
+        syncState.phase == SyncPhase.PENDING || pendingChanges > 0 -> {
+            statusLabel = "PENDING"
+            statusTone = ChipTone.WARNING
+        }
+        syncState.phase == SyncPhase.OK && syncState.lastSyncAt != null -> {
+            statusLabel = "SYNCED"
+            statusTone = ChipTone.SUCCESS
         }
         else -> {
             statusLabel = "READY"
@@ -294,8 +296,8 @@ private fun TursoSyncSection(
         ) {
             StatusChip(statusLabel, tone = statusTone)
             StatusChip(
-                text = "PENDING: $pendingSyncCount",
-                tone = if (pendingSyncCount > 0) ChipTone.WARNING else ChipTone.NEUTRAL,
+                text = "PENDING: $pendingChanges",
+                tone = if (pendingChanges > 0) ChipTone.WARNING else ChipTone.NEUTRAL,
             )
         }
         syncState.lastSyncAt?.let { lastAt ->
