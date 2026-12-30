@@ -45,6 +45,13 @@ Build the debug APK locally with Gradle:
 
 GitHub Actions (`Android CI (Debug Build)`) runs on every pull request and push to `main`.
 
+### Downloading the Debug APK
+
+Debug APKs are currently published as workflow artifacts rather than GitHub Releases:
+
+1. Open **Actions** → **Android CI (Debug Build)** on the latest `main` run.
+2. Under **Artifacts**, download **`project-waifu-debug-apk`** (extract the ZIP to get `app-debug.apk`). `project-waifu-room-schemas` contains Room schema JSON files, not an APK.
+
 ## Security Notes
 
 - Least-privilege `AndroidManifest.xml` using explicit `<queries>` instead of `QUERY_ALL_PACKAGES`.
