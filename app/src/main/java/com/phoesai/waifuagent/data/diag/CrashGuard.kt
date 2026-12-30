@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import androidx.annotation.RequiresApi
 import java.time.Instant
 import java.util.concurrent.Executors
 
@@ -203,6 +204,7 @@ object CrashGuard {
         }.getOrNull()
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun isTrackedApplicationExit(info: ApplicationExitInfo?): Boolean {
         if (info == null) return false
         return when (info.reason) {
