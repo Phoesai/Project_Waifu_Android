@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.ToolLabels
-import com.phoesai.waifuagent.ui.theme.BurmeseTypography
+import com.phoesai.waifuagent.ui.theme.withWaifuBurmeseTypography
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Stepper stages for action proposals. */
@@ -210,32 +210,31 @@ fun ActionProposalCard(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             toolId?.takeIf { it.isNotBlank() }?.let { id ->
                 val toolLabel = ToolLabels.labelFor(id, preferBurmese)
-                val isBurmeseToolLabel = BurmeseTypography.containsBurmese(toolLabel)
                 Text(
                     text = toolLabel,
                     color = accentColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = if (isBurmeseToolLabel) {
-                        BurmeseTypography.preferredMyanmarFontFamily
-                    } else {
-                        FontFamily.Monospace
-                    },
-                    lineHeight = if (isBurmeseToolLabel) 20.sp else 16.sp,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        lineHeight = 16.sp,
+                    ).withWaifuBurmeseTypography(toolLabel),
                 )
             }
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = if (BurmeseTypography.containsBurmese(title)) 24.sp else 20.sp,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ).withWaifuBurmeseTypography(title),
             )
             Text(
                 text = summary,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                lineHeight = if (BurmeseTypography.containsBurmese(summary)) 22.sp else 18.sp,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                ).withWaifuBurmeseTypography(summary),
             )
         }
 
