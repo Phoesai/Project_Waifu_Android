@@ -1,7 +1,7 @@
 package com.phoesai.waifuagent.data.capture
 
-import com.phoesai.waifuagent.data.safety.BlockDecision
-import com.phoesai.waifuagent.data.safety.SafetyPolicy
+import com.phoesai.waifuagent.core.safety.BlockDecision
+import com.phoesai.waifuagent.core.safety.SafetyPolicy
 
 /**
  * Pure Kotlin contract for an explicit, single-shot user-triggered region capture.

@@ -5,14 +5,14 @@ import android.widget.Toast
 import com.phoesai.waifuagent.accessibility.AccessibilityState
 import com.phoesai.waifuagent.accessibility.ScreenReadResult
 import com.phoesai.waifuagent.accessibility.WaifuAccessibilityService
+import com.phoesai.waifuagent.core.safety.BlockDecision
+import com.phoesai.waifuagent.core.safety.SafetyPolicy
 import com.phoesai.waifuagent.data.db.ActionProposalEntity
 import com.phoesai.waifuagent.data.memory.DbResult
 import com.phoesai.waifuagent.data.memory.WaifuRepository
 import com.phoesai.waifuagent.data.proposals.ToolCheck
 import com.phoesai.waifuagent.data.proposals.ToolStep
 import com.phoesai.waifuagent.data.proposals.WaifuTool
-import com.phoesai.waifuagent.data.safety.BlockDecision
-import com.phoesai.waifuagent.data.safety.SafetyPolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException

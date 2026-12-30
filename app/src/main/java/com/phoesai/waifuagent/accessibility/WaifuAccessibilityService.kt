@@ -8,8 +8,8 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
-import com.phoesai.waifuagent.data.safety.BlockDecision
-import com.phoesai.waifuagent.data.safety.SafetyPolicy
+import com.phoesai.waifuagent.core.safety.BlockDecision
+import com.phoesai.waifuagent.core.safety.SafetyPolicy
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
