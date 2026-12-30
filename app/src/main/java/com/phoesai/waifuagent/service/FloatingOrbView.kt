@@ -95,6 +95,11 @@ class FloatingOrbView(context: Context, persona: WaifuPersona, private val callb
             invalidate()
         }
 
+    /** Wires a resolved [FloatingCubeHudState] cleanly into this HUD view. */
+    fun applyHudState(state: FloatingCubeHudState) {
+        hologramState = state.toHologramState()
+    }
+
     private val tick = object : Runnable {
         override fun run() {
             invalidate()

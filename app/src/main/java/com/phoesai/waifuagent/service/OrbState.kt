@@ -16,6 +16,42 @@ enum class HologramState(val label: String) {
     SPEAKING("SPEAKING"),
 }
 
+/**
+ * Honest state model for `FloatingCubeHud`, strictly derived from real runtime signals.
+ */
+enum class FloatingCubeHudState(val label: String) {
+    STANDBY("STANDBY"),
+    LISTENING("LISTENING"),
+    THINKING("THINKING"),
+    SPEAKING("SPEAKING");
+
+    fun toHologramState(): HologramState = when (this) {
+        STANDBY -> HologramState.STANDBY
+        LISTENING -> HologramState.LISTENING
+        THINKING -> HologramState.THINKING
+        SPEAKING -> HologramState.SPEAKING
+    }
+}
+
+/**
+ * Resolves the honest [FloatingCubeHudState] strictly from real runtime signals with no fake or
+ * simulated status:
+ * - [talking] -> [FloatingCubeHudState.LISTENING]
+ * - [needCount] > 0 -> [FloatingCubeHudState.SPEAKING]
+ * - [count] > 0 -> [FloatingCubeHudState.THINKING]
+ * - default -> [FloatingCubeHudState.STANDBY]
+ */
+fun resolveFloatingCubeHudState(
+    talking: Boolean,
+    needCount: Int,
+    count: Int,
+): FloatingCubeHudState = when {
+    talking -> FloatingCubeHudState.LISTENING
+    needCount > 0 -> FloatingCubeHudState.SPEAKING
+    count > 0 -> FloatingCubeHudState.THINKING
+    else -> FloatingCubeHudState.STANDBY
+}
+
 data class OrbRuntimeState(
     val isRunning: Boolean = false,
     val hologramState: HologramState = HologramState.STANDBY,
@@ -44,5 +80,20 @@ object OrbState {
     /** Update the floating cube visual state from real runtime activity. */
     fun setHologramState(hologramState: HologramState) = _state.update {
         it.copy(hologramState = hologramState)
+    }
+
+    /** Resolves and applies the honest [FloatingCubeHudState] from real runtime signals. */
+    fun updateFromSignals(
+        talking: Boolean,
+        needCount: Int,
+        count: Int,
+    ): FloatingCubeHudState {
+        val mapped = resolveFloatingCubeHudState(
+            talking = talking,
+            needCount = needCount,
+            count = count,
+        )
+        setHologramState(mapped.toHologramState())
+        return mapped
     }
 }
