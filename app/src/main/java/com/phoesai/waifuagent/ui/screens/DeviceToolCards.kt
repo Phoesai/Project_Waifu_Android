@@ -7,10 +7,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -140,8 +140,9 @@ fun AppLauncherCard(policy: SafetyPolicy, requester: ToolRequester) {
         refresh++
         onPauseOrDispose { }
     }
-    val apps by produceState<List<LaunchableApp>?>(initialValue = null, policy, refresh) {
-        value = loadLaunchableApps(context.applicationContext, policy)
+    var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
+    LaunchedEffect(policy, refresh) {
+        apps = loadLaunchableApps(context.applicationContext, policy)
     }
 
     GlassPanel {
