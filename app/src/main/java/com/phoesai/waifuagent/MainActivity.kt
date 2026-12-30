@@ -9,14 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.phoesai.waifuagent.assist.LaunchAction
 import com.phoesai.waifuagent.assist.WaifuIntents
-import com.phoesai.waifuagent.data.db.WaifuDatabase
-import com.phoesai.waifuagent.data.memory.ImageStore
-import com.phoesai.waifuagent.data.memory.WaifuRepository
-import com.phoesai.waifuagent.data.reminders.ReminderScheduler
-import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
-import com.phoesai.waifuagent.data.security.SecretStore
-import com.phoesai.waifuagent.data.settings.AppSettingsRepository
-import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.ui.navigation.WaifuApp
@@ -39,26 +31,19 @@ class MainActivity : ComponentActivity() {
         val darkBars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = darkBars, navigationBarStyle = darkBars)
 
-        val settingsRepository = AppSettingsRepository(this)
-        val secretStore = SecretStore(this)
-        val database = WaifuDatabase.getInstance(applicationContext)
-        val imageStore = ImageStore(applicationContext)
-        val waifuRepository = WaifuRepository(database, imageStore)
-        val tursoSync = TursoSyncRepository(applicationContext, database, secretStore)
-        val reminderScheduler = ReminderScheduler(this)
-        val safetyPolicy = SafetyPolicyRepository(this)
+        val app = WaifuApplication.from(this)
         sttManager = SttManager(this)
         ttsManager = TtsManager(this)
         setContent {
             WaifuApp(
-                settingsRepository = settingsRepository,
-                secretStore = secretStore,
-                repository = waifuRepository,
-                tursoSync = tursoSync,
+                settingsRepository = app.settingsRepository,
+                secretStore = app.secretStore,
+                repository = app.repository,
+                tursoSync = app.tursoSync,
                 sttManager = sttManager,
                 ttsManager = ttsManager,
-                reminderScheduler = reminderScheduler,
-                safetyPolicy = safetyPolicy,
+                reminderScheduler = app.reminderScheduler,
+                safetyPolicy = app.safetyPolicy,
                 isAppInFront = { isInFront },
                 launchAction = launchAction,
                 onTakeLaunchAction = { launchAction.compareAndSet(it, null) },
