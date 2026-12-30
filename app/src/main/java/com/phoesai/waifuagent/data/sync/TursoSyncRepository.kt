@@ -71,6 +71,46 @@ internal fun mergeSyncUiState(
 }
 
 /**
+ * Resolves the cold-start [SyncPhase] from persisted sync metadata.
+ * Defaults to [SyncPhase.OFFLINE] when no prior sync or error exists so unconfigured
+ * startups stay honest until credentials/connectivity are verified.
+ */
+internal fun resolveInitialSyncPhase(
+    lastError: String?,
+    lastSyncAt: String?,
+): SyncPhase = when {
+    lastError != null -> SyncPhase.ERROR
+    lastSyncAt != null -> SyncPhase.OK
+    else -> SyncPhase.OFFLINE
+}
+
+/**
+ * Merges an async credential-presence check into [SyncUiState].
+ * Never overrides active [SyncPhase.TESTING], [SyncPhase.SYNCING], or [SyncPhase.ERROR].
+ * Missing credentials always transition to [SyncPhase.OFFLINE] with `lastError = null`.
+ */
+internal fun applyCredentialStatus(
+    current: SyncUiState,
+    credentialsPresent: Boolean,
+): SyncUiState {
+    if (current.phase == SyncPhase.TESTING ||
+        current.phase == SyncPhase.SYNCING ||
+        current.phase == SyncPhase.ERROR
+    ) {
+        return current
+    }
+    return if (credentialsPresent) {
+        if (current.phase == SyncPhase.OFFLINE) {
+            current.copy(phase = if (current.lastSyncAt != null) SyncPhase.OK else SyncPhase.IDLE)
+        } else {
+            current
+        }
+    } else {
+        current.copy(phase = SyncPhase.OFFLINE, lastError = null)
+    }
+}
+
+/**
  * Maps a raw [TursoResult] sync outcome to the shared [SyncPushResult] model in `:core`.
  */
 internal fun mapTursoSyncToPushResult(
@@ -145,6 +185,33 @@ class TursoSyncRepository(
             initialValue = _state.value,
         )
 
+    /**
+     * Checks whether Turso credentials are configured off the Main Thread without
+     * overwriting active [SyncPhase.TESTING], [SyncPhase.SYNCING], or [SyncPhase.ERROR] states.
+     */
+    suspend fun refreshCredentialStatus() = withContext(Dispatchers.IO) {
+        val initial = _state.value
+        if (initial.phase == SyncPhase.TESTING ||
+            initial.phase == SyncPhase.SYNCING ||
+            initial.phase == SyncPhase.ERROR
+        ) {
+            return@withContext
+        }
+        when (readCredentials()) {
+            is CredentialsResult.Missing -> {
+                val updated = applyCredentialStatus(_state.value, credentialsPresent = false)
+                if (updated != _state.value) {
+                    prefs.edit().remove(KEY_LAST_ERROR).apply()
+                    _state.value = updated
+                }
+            }
+            is CredentialsResult.Present -> {
+                _state.value = applyCredentialStatus(_state.value, credentialsPresent = true)
+            }
+            is CredentialsResult.Error -> Unit
+        }
+    }
+
     suspend fun testConnection(): TursoResult<Unit> = withContext(Dispatchers.IO) {
         if (!mutex.tryLock()) {
             return@withContext TursoResult.Failure("Sync or connection test already running.")
@@ -153,7 +220,7 @@ class TursoSyncRepository(
             _state.value = _state.value.copy(phase = SyncPhase.TESTING, lastError = null, lastTestResult = null)
             val creds = when (val c = readCredentials()) {
                 is CredentialsResult.Missing -> {
-                    failTest(c.message)
+                    markOfflineUnconfigured()
                     return@withContext TursoResult.Failure(c.message)
                 }
                 is CredentialsResult.Error -> {
@@ -1252,11 +1319,10 @@ class TursoSyncRepository(
         val lastSummary = prefs.getString(KEY_LAST_SUMMARY, null)
         val lastError = prefs.getString(KEY_LAST_ERROR, null)
         val lastTest = prefs.getString(KEY_LAST_TEST, null)
-        val phase = when {
-            lastError != null -> SyncPhase.ERROR
-            lastSyncAt != null -> SyncPhase.OK
-            else -> SyncPhase.IDLE
-        }
+        val phase = resolveInitialSyncPhase(
+            lastError = lastError,
+            lastSyncAt = lastSyncAt,
+        )
         return SyncUiState(
             phase = phase,
             lastSyncAt = lastSyncAt,
