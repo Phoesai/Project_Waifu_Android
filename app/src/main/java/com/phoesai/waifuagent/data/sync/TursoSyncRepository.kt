@@ -3,6 +3,7 @@ package com.phoesai.waifuagent.data.sync
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.phoesai.waifuagent.core.SyncPushResult
 import com.phoesai.waifuagent.data.db.ActionProposalEntity
 import com.phoesai.waifuagent.data.db.ConversationEntity
 import com.phoesai.waifuagent.data.db.DEFAULT_USER_ID
@@ -69,6 +70,22 @@ internal fun mergeSyncUiState(
     )
 }
 
+/**
+ * Maps a raw [TursoResult] sync outcome to the shared [SyncPushResult] model in `:core`.
+ */
+internal fun mapTursoSyncToPushResult(
+    result: TursoResult<String>,
+    missingCredentials: Boolean = false,
+    cause: Throwable? = null,
+): SyncPushResult = when {
+    result is TursoResult.Success -> SyncPushResult.Synced(result.value)
+    missingCredentials -> SyncPushResult.SkippedOffline
+    else -> {
+        val failure = result as TursoResult.Failure
+        SyncPushResult.Failed(cause ?: IllegalStateException(failure.message))
+    }
+}
+
 private class SyncCounters {
     var pushed = 0
     var pulled = 0
@@ -84,6 +101,12 @@ private class SyncCounters {
 }
 
 private data class TursoCredentials(val url: String, val token: String)
+
+private sealed interface CredentialsResult {
+    data class Present(val credentials: TursoCredentials) : CredentialsResult
+    data class Missing(val message: String) : CredentialsResult
+    data class Error(val message: String) : CredentialsResult
+}
 
 /**
  * Manual, offline-first Turso (`libSQL`) sync engine over HTTPS `/v2/pipeline`.
@@ -129,11 +152,15 @@ class TursoSyncRepository(
         try {
             _state.value = _state.value.copy(phase = SyncPhase.TESTING, lastError = null, lastTestResult = null)
             val creds = when (val c = readCredentials()) {
-                is TursoResult.Failure -> {
+                is CredentialsResult.Missing -> {
                     failTest(c.message)
-                    return@withContext c
+                    return@withContext TursoResult.Failure(c.message)
                 }
-                is TursoResult.Success -> c.value
+                is CredentialsResult.Error -> {
+                    failTest(c.message)
+                    return@withContext TursoResult.Failure(c.message)
+                }
+                is CredentialsResult.Present -> c.credentials
             }
             when (val res = client.ping(creds.url, creds.token)) {
                 is TursoResult.Failure -> {
@@ -162,73 +189,97 @@ class TursoSyncRepository(
         }
     }
 
-    suspend fun syncNow(fullPull: Boolean = false): TursoResult<String> = withContext(Dispatchers.IO) {
-        if (!mutex.tryLock()) {
-            return@withContext TursoResult.Failure("Sync already running.")
-        }
-        try {
-            _state.value = _state.value.copy(phase = SyncPhase.SYNCING, lastError = null)
-            val creds = when (val c = readCredentials()) {
-                is TursoResult.Failure -> {
-                    failSync(c.message)
-                    return@withContext c
+    suspend fun syncNow(fullPull: Boolean = false): TursoResult<String> =
+        syncInternal(fullPull).second
+
+    /**
+     * Runs a sync pass and returns the shared pure-Kotlin [SyncPushResult] outcome.
+     * - Successful sync -> [SyncPushResult.Synced]
+     * - Missing/unconfigured credentials -> [SyncPushResult.SkippedOffline] (phase = [SyncPhase.OFFLINE])
+     * - Real Keystore/HTTP/SQL/unexpected errors -> [SyncPushResult.Failed]
+     */
+    suspend fun syncPush(fullPull: Boolean = false): SyncPushResult =
+        syncInternal(fullPull).first
+
+    private suspend fun syncInternal(fullPull: Boolean): Pair<SyncPushResult, TursoResult<String>> =
+        withContext(Dispatchers.IO) {
+            if (!mutex.tryLock()) {
+                val failure = TursoResult.Failure("Sync already running.")
+                return@withContext mapTursoSyncToPushResult(failure) to failure
+            }
+            try {
+                _state.value = _state.value.copy(phase = SyncPhase.SYNCING, lastError = null)
+                val creds = when (val c = readCredentials()) {
+                    is CredentialsResult.Missing -> {
+                        markOfflineUnconfigured()
+                        val failure = TursoResult.Failure(c.message)
+                        return@withContext mapTursoSyncToPushResult(failure, missingCredentials = true) to failure
+                    }
+                    is CredentialsResult.Error -> {
+                        failSync(c.message)
+                        val failure = TursoResult.Failure(c.message)
+                        return@withContext mapTursoSyncToPushResult(failure) to failure
+                    }
+                    is CredentialsResult.Present -> c.credentials
                 }
-                is TursoResult.Success -> c.value
-            }
 
-            // 1. Ensure all 10 tables exist on Turso (snake_case, parent-first order).
-            when (val ddl = client.executePipeline(creds.url, creds.token, SCHEMA_STATEMENTS)) {
-                is TursoResult.Failure -> {
-                    failSync("Schema init failed: ${ddl.message}")
-                    return@withContext ddl
+                // 1. Ensure all 10 tables exist on Turso (snake_case, parent-first order).
+                when (val ddl = client.executePipeline(creds.url, creds.token, SCHEMA_STATEMENTS)) {
+                    is TursoResult.Failure -> {
+                        failSync("Schema init failed: ${ddl.message}")
+                        return@withContext mapTursoSyncToPushResult(ddl) to ddl
+                    }
+                    is TursoResult.Success -> Unit
                 }
-                is TursoResult.Success -> Unit
+
+                val syncStartIso = nowTruncatedIso()
+                val cursor = if (fullPull) null else computePullCursor(_state.value.lastSyncAt)
+                val counters = SyncCounters()
+
+                // 2. Pull remote changes first (parent-first order for FK integrity).
+                val pullErr = pullAllTables(creds, cursor, counters)
+                if (pullErr != null) {
+                    failSync(pullErr)
+                    val failure = TursoResult.Failure(pullErr)
+                    return@withContext mapTursoSyncToPushResult(failure) to failure
+                }
+
+                // 3. Push remaining local PENDING rows (parent-first order).
+                val pushErr = pushAllTables(creds, counters)
+                if (pushErr != null) {
+                    failSync(pushErr)
+                    val failure = TursoResult.Failure(pushErr)
+                    return@withContext mapTursoSyncToPushResult(failure) to failure
+                }
+
+                val summary = counters.format()
+                prefs.edit()
+                    .putString(KEY_LAST_SYNC_AT, syncStartIso)
+                    .putString(KEY_LAST_SUMMARY, summary)
+                    .remove(KEY_LAST_ERROR)
+                    .apply()
+
+                _state.value = _state.value.copy(
+                    phase = SyncPhase.OK,
+                    lastSyncAt = syncStartIso,
+                    lastSummary = summary,
+                    lastError = null,
+                )
+                val success = TursoResult.Success(summary)
+                mapTursoSyncToPushResult(success) to success
+            } catch (e: CancellationException) {
+                _state.value = _state.value.copy(phase = SyncPhase.IDLE)
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Unexpected sync error (${e.javaClass.simpleName})")
+                val msg = "Sync failed (${e.javaClass.simpleName})."
+                failSync(msg)
+                val failure = TursoResult.Failure(msg)
+                mapTursoSyncToPushResult(failure, cause = e) to failure
+            } finally {
+                mutex.unlock()
             }
-
-            val syncStartIso = nowTruncatedIso()
-            val cursor = if (fullPull) null else computePullCursor(_state.value.lastSyncAt)
-            val counters = SyncCounters()
-
-            // 2. Pull remote changes first (parent-first order for FK integrity).
-            val pullErr = pullAllTables(creds, cursor, counters)
-            if (pullErr != null) {
-                failSync(pullErr)
-                return@withContext TursoResult.Failure(pullErr)
-            }
-
-            // 3. Push remaining local PENDING rows (parent-first order).
-            val pushErr = pushAllTables(creds, counters)
-            if (pushErr != null) {
-                failSync(pushErr)
-                return@withContext TursoResult.Failure(pushErr)
-            }
-
-            val summary = counters.format()
-            prefs.edit()
-                .putString(KEY_LAST_SYNC_AT, syncStartIso)
-                .putString(KEY_LAST_SUMMARY, summary)
-                .remove(KEY_LAST_ERROR)
-                .apply()
-
-            _state.value = _state.value.copy(
-                phase = SyncPhase.OK,
-                lastSyncAt = syncStartIso,
-                lastSummary = summary,
-                lastError = null,
-            )
-            TursoResult.Success(summary)
-        } catch (e: CancellationException) {
-            _state.value = _state.value.copy(phase = SyncPhase.IDLE)
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Unexpected sync error (${e.javaClass.simpleName})")
-            val msg = "Sync failed (${e.javaClass.simpleName})."
-            failSync(msg)
-            TursoResult.Failure(msg)
-        } finally {
-            mutex.unlock()
         }
-    }
 
     // --- Pull ---
 
@@ -1100,19 +1151,19 @@ class TursoSyncRepository(
 
     // --- Helpers ---
 
-    private suspend fun readCredentials(): TursoResult<TursoCredentials> {
+    private suspend fun readCredentials(): CredentialsResult {
         val url = when (val u = secretStore.read(SecretId.TURSO_DB_URL)) {
-            is SecretResult.Failure -> return TursoResult.Failure("Keystore error (Turso URL): ${u.message}")
+            is SecretResult.Failure -> return CredentialsResult.Error("Keystore error (Turso URL): ${u.message}")
             is SecretResult.Success -> u.value?.trim().orEmpty()
         }
         val token = when (val t = secretStore.read(SecretId.TURSO_AUTH_TOKEN)) {
-            is SecretResult.Failure -> return TursoResult.Failure("Keystore error (Turso Token): ${t.message}")
+            is SecretResult.Failure -> return CredentialsResult.Error("Keystore error (Turso Token): ${t.message}")
             is SecretResult.Success -> t.value?.trim().orEmpty()
         }
         if (url.isEmpty() || token.isEmpty()) {
-            return TursoResult.Failure("Save both Turso libSQL URL and Turso Auth Token in Control tab first.")
+            return CredentialsResult.Missing("Save both Turso libSQL URL and Turso Auth Token in Control tab first.")
         }
-        return TursoResult.Success(TursoCredentials(url = url, token = token))
+        return CredentialsResult.Present(TursoCredentials(url = url, token = token))
     }
 
     private fun shouldAcceptRemote(
@@ -1184,6 +1235,11 @@ class TursoSyncRepository(
     private fun failTest(message: String) {
         prefs.edit().putString(KEY_LAST_ERROR, message).apply()
         _state.value = _state.value.copy(phase = SyncPhase.ERROR, lastError = message, lastTestResult = null)
+    }
+
+    private fun markOfflineUnconfigured() {
+        prefs.edit().remove(KEY_LAST_ERROR).apply()
+        _state.value = _state.value.copy(phase = SyncPhase.OFFLINE, lastError = null)
     }
 
     private fun failSync(message: String) {
