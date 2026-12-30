@@ -1319,11 +1319,10 @@ class TursoSyncRepository(
         val lastSummary = prefs.getString(KEY_LAST_SUMMARY, null)
         val lastError = prefs.getString(KEY_LAST_ERROR, null)
         val lastTest = prefs.getString(KEY_LAST_TEST, null)
-        val phase = when {
-            lastError != null -> SyncPhase.ERROR
-            lastSyncAt != null -> SyncPhase.OK
-            else -> SyncPhase.IDLE
-        }
+        val phase = resolveInitialSyncPhase(
+            lastError = lastError,
+            lastSyncAt = lastSyncAt,
+        )
         return SyncUiState(
             phase = phase,
             lastSyncAt = lastSyncAt,
