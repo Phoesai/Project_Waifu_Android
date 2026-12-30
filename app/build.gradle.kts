@@ -73,6 +73,9 @@ android {
 }
 
 dependencies {
+    // Shared pure-Kotlin core module
+    implementation(project(":core"))
+
     // Core AndroidX
     implementation(libs.core.ktx)
     implementation(libs.lifecycle.runtime.ktx)
