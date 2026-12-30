@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.phoesai.waifuagent.service.FloatingCubeHudState
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import kotlin.math.PI
@@ -66,6 +67,21 @@ enum class AICoreState(private val fixedColor: Color?) {
     val label: String = name.replace('_', ' ')
 
     fun color(persona: WaifuPersona): Color = fixedColor ?: persona.primaryAccent
+}
+
+/**
+ * Maps an [AICoreState] onto its honest [FloatingCubeHudState] equivalent without inventing
+ * simulated status.
+ */
+fun AICoreState.toFloatingCubeHudState(): FloatingCubeHudState = when (this) {
+    AICoreState.LISTENING -> FloatingCubeHudState.LISTENING
+    AICoreState.SPEAKING -> FloatingCubeHudState.SPEAKING
+    AICoreState.THINKING, AICoreState.EXECUTING -> FloatingCubeHudState.THINKING
+    AICoreState.IDLE,
+    AICoreState.WAITING_APPROVAL,
+    AICoreState.SUCCESS,
+    AICoreState.ERROR,
+    -> FloatingCubeHudState.STANDBY
 }
 
 private const val BAR_COUNT = 17
