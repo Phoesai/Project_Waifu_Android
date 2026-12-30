@@ -1,6 +1,6 @@
-name: Android CI (Debug Build)
+name: Android CI (Debug Build, Tests & Lint)
 
-# Builds a debug APK via GitHub Actions on every push/PR to main and on manual dispatch.
+# Runs unit tests, builds a debug APK, and runs lintDebug on every push/PR to main and manual dispatch.
 on:
   push:
     branches: [ "main" ]
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-debug-apk:
-    name: Build Debug APK
+    name: Build, Test & Lint
     runs-on: ubuntu-latest
 
     steps:
@@ -29,26 +29,25 @@ jobs:
           java-version: '17'
 
       - name: Install Android SDK packages (android-35)
-        # GitHub's ubuntu-latest runners ship the Android SDK ($ANDROID_HOME)
-        # with sdkmanager preinstalled, so no third-party setup action is
-        # needed. Install exactly what AGP 8.7.3 / compileSdk 35 requires and
-        # accept all licenses non-interactively.
         run: |
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Grant execute permission for gradlew and check.sh
+        run: chmod +x gradlew tools/check.sh
 
       - name: Set up Gradle (with caching)
         uses: gradle/actions/setup-gradle@v5
         with:
           cache-cleanup: on-success
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Run core JVM unit tests
+        run: bash tools/check.sh core
+
+      - name: Run Android unit tests, debug build, and lint
+        run: bash tools/check.sh app
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
@@ -63,3 +62,17 @@ jobs:
           name: project-waifu-room-schemas
           path: app/schemas
           if-no-files-found: warn
+
+      - name: Upload test & lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-waifu-ci-reports
+          path: |
+            core/build/test-results/test
+            core/build/reports/tests/test
+            app/build/test-results/testDebugUnitTest
+            app/build/reports/tests/testDebugUnitTest
+            app/build/reports/lint-results-debug.html
+          retention-days: 7
+          if-no-files-found: ignore
