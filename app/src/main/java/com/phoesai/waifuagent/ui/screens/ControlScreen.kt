@@ -62,6 +62,8 @@ import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.TtsAvailability
 import com.phoesai.waifuagent.data.voice.TtsManager
+import com.phoesai.waifuagent.ui.AiDiagnosticsState
+import com.phoesai.waifuagent.ui.DiagnosticsSheet
 import com.phoesai.waifuagent.ui.navigation.PersonaSwitcher
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
@@ -92,9 +94,11 @@ fun ControlScreen(
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
     onSyncCompleted: () -> Unit,
     modifier: Modifier = Modifier,
+    aiDiagnostics: AiDiagnosticsState = AiDiagnosticsState(),
 ) {
     val scope = rememberCoroutineScope()
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
     val tursoConfigured = secretStatuses[SecretId.TURSO_DB_URL] is SecretStatus.Saved &&
         secretStatuses[SecretId.TURSO_AUTH_TOKEN] is SecretStatus.Saved
 
@@ -157,7 +161,33 @@ fun ControlScreen(
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
             HyperOsChecklist(persona = persona)
+
+            SectionTitle("DIAGNOSTICS")
+            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Inspect real runtime state for AI Router fallbacks, Turso sync phase, " +
+                        "Android Keystore flags (never raw keys), and live permissions.",
+                    style = WaifuType.Caption,
+                    color = WaifuPalette.TextSecondary,
+                )
+                OutlinedButton(
+                    onClick = { showDiagnostics = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                ) {
+                    Text("Open Diagnostics", maxLines = 1, softWrap = false)
+                }
+            }
         }
+    }
+
+    if (showDiagnostics) {
+        DiagnosticsSheet(
+            aiDiagnostics = aiDiagnostics,
+            syncUiState = syncUiState,
+            secretStore = secretStore,
+            secretStatuses = secretStatuses,
+            onDismiss = { showDiagnostics = false },
+        )
     }
 }
 
