@@ -1,6 +1,13 @@
 package com.phoesai.waifuagent.data.ai
 
 import android.util.Log
+import com.phoesai.waifuagent.core.ai.FailoverAction
+import com.phoesai.waifuagent.core.ai.ModelError
+import com.phoesai.waifuagent.core.ai.RetryPolicy
+import com.phoesai.waifuagent.core.ai.classifyHttpError
+import com.phoesai.waifuagent.core.ai.decideFailover
+import com.phoesai.waifuagent.core.ai.nextProviderIndex
+import com.phoesai.waifuagent.core.net.RateLimitGovernor
 import com.phoesai.waifuagent.data.security.SecretResult
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
@@ -10,7 +17,6 @@ import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.Base64
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -20,15 +26,25 @@ import org.json.JSONObject
  * Multi-provider free-tier BYOK router:
  * Gemini (gemini-2.5-flash) -> Groq (llama-3.3-70b-versatile) -> OpenRouter (:free).
  *
+ * Uses buffered JSON requests/responses (no SSE streaming).
+ *
  * Security & honesty invariants:
  * - API keys are sent via HTTP headers only (`x-goog-api-key` for Gemini, `Authorization: Bearer`
  *   for Groq/OpenRouter). Never in URL query strings, never logged.
  * - No fake or simulated replies. Real errors (Keystore, HTTP, timeout, missing keys) bubble up.
  * - When an image is attached, text-only fallback providers are never silently fed a stripped prompt.
+ * - Providers currently cooling down in [rateLimitGovernor] are honestly skipped without hammering.
  */
 class AiRouter(
     private val secretStore: SecretStore,
     private val httpClient: AiHttpClient = AiHttpClient(),
+    private val rateLimitGovernor: RateLimitGovernor = RateLimitGovernor(),
+    private val retryPolicy: RetryPolicy = RetryPolicy(
+        maxRetries = MAX_RETRIES,
+        baseDelayMs = 600L,
+        maxDelayMs = 5_000L,
+        taskWaitBudgetMs = 30_000L,
+    ),
 ) {
     suspend fun send(
         persona: WaifuPersona,
@@ -48,7 +64,7 @@ class AiRouter(
         val systemPrompt = buildSystemPrompt(persona, settings, memoryContext, pendingTasksContext)
         val trimmedHistory = trimContext(history, MAX_HISTORY_MESSAGES)
 
-        for (provider in AiProvider.FALLBACK_ORDER) {
+        for ((providerIndex, provider) in AiProvider.FALLBACK_ORDER.withIndex()) {
             val model = resolveModel(provider, openRouterModelOverride)
             val modelError = validateModelId(provider, model)
             if (modelError != null) {
@@ -81,6 +97,18 @@ class AiRouter(
                 continue
             }
 
+            val rateKey = providerRateLimitKey(provider, model)
+            if (rateLimitGovernor.isCoolingDown(rateKey)) {
+                val remainingMs = rateLimitGovernor.remainingCooldownMs(rateKey)
+                attempts += AttemptSummary(
+                    provider,
+                    model,
+                    formatCooldownSkipReason(remainingMs),
+                )
+                continue
+            }
+
+            val hasNextProvider = nextProviderIndex(providerIndex, AiProvider.FALLBACK_ORDER.size) != null
             onTryingProvider(provider, providerAttemptIndex > 0)
             providerAttemptIndex++
 
@@ -88,6 +116,8 @@ class AiRouter(
                 provider = provider,
                 apiKey = apiKey,
                 model = model,
+                rateKey = rateKey,
+                hasNextProvider = hasNextProvider,
                 systemPrompt = systemPrompt,
                 temperature = persona.temperature,
                 history = trimmedHistory,
@@ -97,6 +127,7 @@ class AiRouter(
 
             when (outcome) {
                 is ProviderOutcome.Success -> {
+                    rateLimitGovernor.recordSuccess(rateKey)
                     return AiResult.Success(
                         text = outcome.text,
                         provider = provider,
@@ -106,6 +137,7 @@ class AiRouter(
                 }
                 is ProviderOutcome.Failure -> {
                     attempts += AttemptSummary(provider, model, outcome.reason)
+                    if (outcome.stopChain) break
                 }
             }
         }
@@ -165,6 +197,14 @@ class AiRouter(
             }
         }
 
+        val rateKey = providerRateLimitKey(provider, model)
+        if (rateLimitGovernor.isCoolingDown(rateKey)) {
+            val remainingMs = rateLimitGovernor.remainingCooldownMs(rateKey)
+            return AudioTranscriptionResult.Failure(
+                "Gemini rate-limit cooldown (${formatCooldownSeconds(remainingMs)}s remaining). Try again shortly.",
+            )
+        }
+
         val payload = buildGeminiAudioPayload(
             base64Audio = Base64.getEncoder().encodeToString(audioBytes),
             mimeType = mimeType,
@@ -172,7 +212,8 @@ class AiRouter(
         )
 
         var lastReason = "Unknown transcription error."
-        for (attempt in 0..MAX_RETRIES) {
+        var elapsedWaitMs = 0L
+        for (attempt in 0..retryPolicy.maxRetries) {
             try {
                 val response = httpClient.postJson(
                     url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
@@ -181,6 +222,7 @@ class AiRouter(
                 )
 
                 if (response.statusCode in 200..299) {
+                    rateLimitGovernor.recordSuccess(rateKey)
                     val parsed = parseGeminiReply(response.body)
                     val transcript = parsed?.text?.trim().orEmpty()
                     if (transcript.isEmpty()) {
@@ -194,31 +236,46 @@ class AiRouter(
                     )
                 }
 
-                val detail = sanitizeErrorMessage(provider, response.statusCode, response.body)
-                val reason = when (response.statusCode) {
-                    401, 403 -> "Gemini rejected the API key ($detail). Check your key in CONTROL."
-                    429 -> "Gemini quota or rate limit reached ($detail). Try again shortly."
+                val detail = sanitizeErrorMessage(provider, response.statusCode, response.body, apiKey)
+                val decision = evaluateHttpFailure(
+                    rateKey = rateKey,
+                    statusCode = response.statusCode,
+                    retryAfterHeader = response.retryAfterHeader ?: response.retryAfterSeconds?.toString(),
+                    detail = detail,
+                    attempt = attempt,
+                    hasNextProvider = false,
+                    elapsedWaitMs = elapsedWaitMs,
+                    governor = rateLimitGovernor,
+                    retryPolicy = retryPolicy,
+                )
+                val reason = when (decision.error) {
+                    ModelError.Auth -> "Gemini rejected the API key ($detail). Check your key in CONTROL."
+                    ModelError.QuotaExceeded,
+                    is ModelError.RateLimited -> "Gemini quota or rate limit reached ($detail). Try again shortly."
                     else -> "Gemini transcription failed ($detail)."
                 }
-                val shouldRetry = response.statusCode == 429 || response.statusCode in 500..599
-                if (!shouldRetry || attempt == MAX_RETRIES) {
+                if (decision.action != FailoverAction.RETRY_SAME || decision.retryDelayMs == null) {
                     return AudioTranscriptionResult.Failure(reason)
                 }
                 lastReason = reason
-                val backoffMs = response.retryAfterSeconds?.times(1000L) ?: computeBackoffMs(attempt)
-                delay(backoffMs)
+                elapsedWaitMs += decision.retryDelayMs
+                delay(decision.retryDelayMs)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SocketTimeoutException) {
                 lastReason = "Gemini transcription timed out. Check your connection."
                 Log.w(TAG, "Gemini audio transcription timeout on attempt ${attempt + 1}")
-                if (attempt == MAX_RETRIES) return AudioTranscriptionResult.Failure(lastReason)
-                delay(computeBackoffMs(attempt))
+                val delayMs = retryPolicy.delayFor(attempt, ModelError.Network(lastReason), elapsedWaitMs)
+                    ?: return AudioTranscriptionResult.Failure(lastReason)
+                elapsedWaitMs += delayMs
+                delay(delayMs)
             } catch (e: IOException) {
                 lastReason = "Network error during transcription (${e.javaClass.simpleName})."
                 Log.w(TAG, "Gemini audio transcription IO error on attempt ${attempt + 1}")
-                if (attempt == MAX_RETRIES) return AudioTranscriptionResult.Failure(lastReason)
-                delay(computeBackoffMs(attempt))
+                val delayMs = retryPolicy.delayFor(attempt, ModelError.Network(lastReason), elapsedWaitMs)
+                    ?: return AudioTranscriptionResult.Failure(lastReason)
+                elapsedWaitMs += delayMs
+                delay(delayMs)
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini audio transcription unexpected error (${e.javaClass.simpleName})")
                 return AudioTranscriptionResult.Failure("Unexpected transcription error (${e.javaClass.simpleName}).")
@@ -231,6 +288,8 @@ class AiRouter(
         provider: AiProvider,
         apiKey: String,
         model: String,
+        rateKey: String,
+        hasNextProvider: Boolean,
         systemPrompt: String,
         temperature: Float,
         history: List<ChatMessage>,
@@ -238,7 +297,8 @@ class AiRouter(
         attachedImage: EncodedImage?,
     ): ProviderOutcome {
         var lastReason = "Unknown error"
-        for (attempt in 0..MAX_RETRIES) {
+        var elapsedWaitMs = 0L
+        for (attempt in 0..retryPolicy.maxRetries) {
             try {
                 val response = when (provider) {
                     AiProvider.GEMINI -> httpClient.postJson(
@@ -266,35 +326,70 @@ class AiRouter(
                         AiProvider.GEMINI -> parseGeminiReply(response.body)
                         AiProvider.GROQ, AiProvider.OPENROUTER -> parseOpenAiReply(response.body)
                     }
-                    return parsed ?: ProviderOutcome.Failure("Empty or unexpected response payload (HTTP ${response.statusCode}).")
+                    return parsed ?: ProviderOutcome.Failure(
+                        reason = "Empty or unexpected response payload (HTTP ${response.statusCode}).",
+                        stopChain = false,
+                    )
                 }
 
-                val reason = sanitizeErrorMessage(provider, response.statusCode, response.body)
-                val shouldRetry = response.statusCode == 429 || response.statusCode in 500..599
-                if (!shouldRetry || attempt == MAX_RETRIES) {
-                    return ProviderOutcome.Failure(reason)
-                }
+                val reason = sanitizeErrorMessage(provider, response.statusCode, response.body, apiKey)
+                val decision = evaluateHttpFailure(
+                    rateKey = rateKey,
+                    statusCode = response.statusCode,
+                    retryAfterHeader = response.retryAfterHeader ?: response.retryAfterSeconds?.toString(),
+                    detail = reason,
+                    attempt = attempt,
+                    hasNextProvider = hasNextProvider,
+                    elapsedWaitMs = elapsedWaitMs,
+                    governor = rateLimitGovernor,
+                    retryPolicy = retryPolicy,
+                )
                 lastReason = reason
-                val backoffMs = response.retryAfterSeconds?.times(1000L) ?: computeBackoffMs(attempt)
-                delay(backoffMs)
+                when (decision.action) {
+                    FailoverAction.RETRY_SAME -> {
+                        val delayMs = decision.retryDelayMs
+                            ?: return ProviderOutcome.Failure(reason, stopChain = !hasNextProvider)
+                        elapsedWaitMs += delayMs
+                        delay(delayMs)
+                    }
+                    FailoverAction.FAILOVER_NEXT -> return ProviderOutcome.Failure(reason, stopChain = false)
+                    FailoverAction.STOP -> return ProviderOutcome.Failure(reason, stopChain = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SocketTimeoutException) {
                 lastReason = "Request timed out."
                 Log.w(TAG, "${provider.displayName} timeout on attempt ${attempt + 1}")
-                if (attempt == MAX_RETRIES) return ProviderOutcome.Failure(lastReason)
-                delay(computeBackoffMs(attempt))
+                val error = ModelError.Network(lastReason)
+                val action = decideFailover(error, attempt, retryPolicy.maxRetries, hasNextProvider)
+                if (action != FailoverAction.RETRY_SAME) {
+                    return ProviderOutcome.Failure(lastReason, stopChain = action == FailoverAction.STOP)
+                }
+                val delayMs = retryPolicy.delayFor(attempt, error, elapsedWaitMs)
+                    ?: return ProviderOutcome.Failure(lastReason, stopChain = !hasNextProvider)
+                elapsedWaitMs += delayMs
+                delay(delayMs)
             } catch (e: IOException) {
                 lastReason = "Network error (${e.javaClass.simpleName})."
                 Log.w(TAG, "${provider.displayName} IO error on attempt ${attempt + 1}")
-                if (attempt == MAX_RETRIES) return ProviderOutcome.Failure(lastReason)
-                delay(computeBackoffMs(attempt))
+                val error = ModelError.Network(lastReason)
+                val action = decideFailover(error, attempt, retryPolicy.maxRetries, hasNextProvider)
+                if (action != FailoverAction.RETRY_SAME) {
+                    return ProviderOutcome.Failure(lastReason, stopChain = action == FailoverAction.STOP)
+                }
+                val delayMs = retryPolicy.delayFor(attempt, error, elapsedWaitMs)
+                    ?: return ProviderOutcome.Failure(lastReason, stopChain = !hasNextProvider)
+                elapsedWaitMs += delayMs
+                delay(delayMs)
             } catch (e: Exception) {
                 Log.e(TAG, "${provider.displayName} unexpected error (${e.javaClass.simpleName})")
-                return ProviderOutcome.Failure("Unexpected error (${e.javaClass.simpleName}).")
+                return ProviderOutcome.Failure(
+                    reason = "Unexpected error (${e.javaClass.simpleName}).",
+                    stopChain = false,
+                )
             }
         }
-        return ProviderOutcome.Failure(lastReason)
+        return ProviderOutcome.Failure(lastReason, stopChain = !hasNextProvider)
     }
 
     private fun resolveModel(provider: AiProvider, openRouterOverride: String?): String =
@@ -471,7 +566,12 @@ class AiRouter(
         }
     }
 
-    private fun sanitizeErrorMessage(provider: AiProvider, statusCode: Int, body: String): String {
+    private fun sanitizeErrorMessage(
+        provider: AiProvider,
+        statusCode: Int,
+        body: String,
+        apiKey: String,
+    ): String {
         val apiMsg = try {
             val root = JSONObject(body)
             val errObj = root.optJSONObject("error")
@@ -481,22 +581,16 @@ class AiRouter(
             Log.d(TAG, "${provider.displayName} non-JSON error body (${e.javaClass.simpleName})")
             ""
         }
-        val clean = apiMsg
+        val clean = redactApiKeyAndSecrets(apiMsg, apiKey)
             .replace(Regex("\\s+"), " ")
             .trim()
             .take(140)
         return if (clean.isNotEmpty()) "HTTP $statusCode: $clean" else "HTTP $statusCode"
     }
 
-    private fun computeBackoffMs(attempt: Int): Long {
-        val base = 600L * (1L shl attempt)
-        val jitter = Random.nextLong(100L, 350L)
-        return (base + jitter).coerceAtMost(5_000L)
-    }
-
     private sealed interface ProviderOutcome {
         data class Success(val text: String) : ProviderOutcome
-        data class Failure(val reason: String) : ProviderOutcome
+        data class Failure(val reason: String, val stopChain: Boolean) : ProviderOutcome
     }
 
     private companion object {
@@ -504,6 +598,92 @@ class AiRouter(
         const val MAX_RETRIES = 2
         const val MAX_HISTORY_MESSAGES = 10
     }
+}
+
+internal data class HttpFailureDecision(
+    val error: ModelError,
+    val action: FailoverAction,
+    val retryDelayMs: Long? = null,
+    val appliedCooldownMs: Long? = null,
+)
+
+internal fun providerRateLimitKey(provider: AiProvider, model: String): String =
+    "${provider.name}:$model"
+
+internal fun formatCooldownSeconds(remainingCooldownMs: Long): Long =
+    (remainingCooldownMs.coerceAtLeast(0L) + 999L) / 1000L
+
+internal fun formatCooldownSkipReason(remainingCooldownMs: Long): String =
+    "Skipped: rate-limit cooldown (${formatCooldownSeconds(remainingCooldownMs)}s remaining)."
+
+internal fun evaluateHttpFailure(
+    rateKey: String,
+    statusCode: Int,
+    retryAfterHeader: String?,
+    detail: String,
+    attempt: Int,
+    hasNextProvider: Boolean,
+    elapsedWaitMs: Long,
+    governor: RateLimitGovernor,
+    retryPolicy: RetryPolicy,
+): HttpFailureDecision {
+    val classified = classifyHttpError(
+        statusCode = statusCode,
+        retryAfterHeader = retryAfterHeader,
+        detail = detail,
+    )
+    val appliedCooldownMs = if (statusCode == 429 || classified is ModelError.RateLimited) {
+        val retryAfterMs = (classified as? ModelError.RateLimited)?.retryAfterMs
+        governor.record429(rateKey, retryAfterMs)
+    } else {
+        null
+    }
+
+    val decided = decideFailover(
+        error = classified,
+        attempt = attempt,
+        maxRetries = retryPolicy.maxRetries,
+        hasNextProvider = hasNextProvider,
+    )
+    if (decided != FailoverAction.RETRY_SAME) {
+        return HttpFailureDecision(
+            error = classified,
+            action = decided,
+            retryDelayMs = null,
+            appliedCooldownMs = appliedCooldownMs,
+        )
+    }
+
+    val retryDelayMs = retryPolicy.delayFor(attempt, classified, elapsedWaitMs)
+    return if (retryDelayMs != null) {
+        HttpFailureDecision(
+            error = classified,
+            action = FailoverAction.RETRY_SAME,
+            retryDelayMs = retryDelayMs,
+            appliedCooldownMs = appliedCooldownMs,
+        )
+    } else {
+        HttpFailureDecision(
+            error = classified,
+            action = if (hasNextProvider) FailoverAction.FAILOVER_NEXT else FailoverAction.STOP,
+            retryDelayMs = null,
+            appliedCooldownMs = appliedCooldownMs,
+        )
+    }
+}
+
+private val SecretTokenPattern = Regex(
+    """(AIza[0-9A-Za-z_\-]{10,}|gsk_[0-9A-Za-z_\-]{8,}|sk-or-v1-[0-9A-Za-z_\-]{8,}|Bearer\s+\S+|[?&]key=[^&\s]+)""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun redactApiKeyAndSecrets(raw: String, apiKey: String = ""): String {
+    var result = raw
+    val trimmedKey = apiKey.trim()
+    if (trimmedKey.isNotEmpty()) {
+        result = result.replace(trimmedKey, "[redacted]")
+    }
+    return result.replace(SecretTokenPattern, "[redacted]")
 }
 
 sealed interface AudioTranscriptionResult {
