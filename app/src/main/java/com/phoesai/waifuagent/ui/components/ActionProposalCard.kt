@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.ToolLabels
-import com.phoesai.waifuagent.ui.theme.BurmeseTypography
+import com.phoesai.waifuagent.ui.theme.withWaifuBurmeseTypography
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Stepper stages for action proposals. */
