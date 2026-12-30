@@ -161,7 +161,33 @@ fun ControlScreen(
 
             SectionTitle("XIAOMI / HYPEROS CHECKLIST")
             HyperOsChecklist(persona = persona)
+
+            SectionTitle("DIAGNOSTICS")
+            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Inspect real runtime state for AI Router fallbacks, Turso sync phase, " +
+                        "Android Keystore flags (never raw keys), and live permissions.",
+                    style = WaifuType.Caption,
+                    color = WaifuPalette.TextSecondary,
+                )
+                OutlinedButton(
+                    onClick = { showDiagnostics = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                ) {
+                    Text("Open Diagnostics", maxLines = 1, softWrap = false)
+                }
+            }
         }
+    }
+
+    if (showDiagnostics) {
+        DiagnosticsSheet(
+            aiDiagnostics = aiDiagnostics,
+            syncUiState = syncUiState,
+            secretStore = secretStore,
+            secretStatuses = secretStatuses,
+            onDismiss = { showDiagnostics = false },
+        )
     }
 }
 
