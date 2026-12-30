@@ -94,9 +94,11 @@ fun ControlScreen(
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
     onSyncCompleted: () -> Unit,
     modifier: Modifier = Modifier,
+    aiDiagnostics: AiDiagnosticsState = AiDiagnosticsState(),
 ) {
     val scope = rememberCoroutineScope()
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
     val tursoConfigured = secretStatuses[SecretId.TURSO_DB_URL] is SecretStatus.Saved &&
         secretStatuses[SecretId.TURSO_AUTH_TOKEN] is SecretStatus.Saved
 
