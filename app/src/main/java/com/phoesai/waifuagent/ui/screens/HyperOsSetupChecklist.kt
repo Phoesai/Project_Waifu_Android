@@ -56,7 +56,7 @@ fun defaultHyperOsChecklistSteps(
     HyperOsChecklistStep(
         id = "overlay",
         title = "Display Over Other Apps",
-        subtitle = "Required for the floating 3D cube HUD overlay. Tap to open overlay settings.",
+        subtitle = "Required for the floating HUD orb overlay. Tap to open overlay settings.",
         isCompleted = overlayPermissionGranted,
         isManualOnly = false,
     ),

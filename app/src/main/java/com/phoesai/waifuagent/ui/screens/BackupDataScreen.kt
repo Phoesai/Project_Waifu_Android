@@ -16,7 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
@@ -69,7 +69,7 @@ private fun formatBytes(bytes: Long): String = when {
 /**
  * `BackupDataScreen` — Backup & Data Storage Breakdown UI (Task F3.4).
  *
- * - Actions: `Export backup` (with honest unencrypted API-key warning), `Import backup`,
+ * - Actions: `Export backup` (excludes Android Keystore secrets), `Import backup`,
  *   and `What is included`.
  * - Storage: Real measured breakdown (`Room DB`, `App Files`, `Cache`, and `Total`).
  * - Styled with `WaifuGridBackdrop` (`#05070D`) and `Modifier.liquidGlass(...)`.
@@ -113,7 +113,7 @@ fun BackupDataScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = WaifuThemeTokens.InkPrimary,
                     )
@@ -135,7 +135,7 @@ fun BackupDataScreen(
                 BackupActionRow(
                     icon = Icons.Rounded.Upload,
                     title = "Export backup",
-                    subtitle = "Not encrypted and includes your API keys. Don't share it.",
+                    subtitle = "API keys and credentials stay encrypted in Android Keystore and are never exported.",
                     accent = WaifuThemeTokens.Warning,
                     onClick = onExportBackup,
                 )
@@ -159,8 +159,8 @@ fun BackupDataScreen(
 
             // Honest Keystore reminder note
             Text(
-                text = "Export first before uninstalling: Android Keystore keys and saved channel " +
-                    "credentials can only be unlocked by this app installation.",
+                text = "Backup excludes Android Keystore secrets. API keys and saved channel " +
+                    "credentials remain bound to this app installation and must be re-entered after uninstalling.",
                 color = WaifuThemeTokens.InkSecondary,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,

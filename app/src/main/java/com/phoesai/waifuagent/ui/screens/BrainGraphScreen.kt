@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Refresh
@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
@@ -107,6 +108,7 @@ fun BrainGraphScreen(
     var searchQuery by remember { mutableStateOf("") }
     var zoom by remember { mutableFloatStateOf(1f) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
+    val colors = LocalWaifuColors.current
 
     val filteredNodes = remember(nodes, selectedCategory, searchQuery) {
         val query = searchQuery.trim().lowercase()
@@ -146,7 +148,7 @@ fun BrainGraphScreen(
                             .border(1.dp, WaifuThemeTokens.GlassBorderLight, RoundedCornerShape(10.dp)),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             tint = WaifuThemeTokens.InkPrimary,
                             modifier = Modifier.size(18.dp),
@@ -250,8 +252,8 @@ fun BrainGraphScreen(
                     )
                 },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = persona.primaryAccent,
-                    unfocusedBorderColor = WaifuThemeTokens.CyanBorder,
+                    focusedBorderColor = colors.primary,
+                    unfocusedBorderColor = colors.chipBorder.copy(alpha = 0.45f),
                     focusedTextColor = WaifuThemeTokens.InkPrimary,
                     unfocusedTextColor = WaifuThemeTokens.InkPrimary,
                     focusedContainerColor = WaifuThemeTokens.MidnightSurfaceGlass,
@@ -288,7 +290,8 @@ fun BrainGraphScreen(
                         nodes = filteredNodes,
                         zoom = zoom,
                         selectedNodeId = selectedNodeId,
-                        accentColor = persona.primaryAccent,
+                        accentColor = colors.primary,
+                        secondaryRingColor = colors.secondary,
                         onNodeSelect = { node ->
                             selectedNodeId = node.id
                             onNodeClick(node)
@@ -301,7 +304,7 @@ fun BrainGraphScreen(
                             .padding(10.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(WaifuThemeTokens.MidnightSurfaceGlass)
-                            .border(1.dp, WaifuThemeTokens.CyanBorder, RoundedCornerShape(10.dp)),
+                            .border(1.dp, colors.chipBorder.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         IconButton(
@@ -372,6 +375,7 @@ private fun GraphCanvasView(
     zoom: Float,
     selectedNodeId: String?,
     accentColor: Color,
+    secondaryRingColor: Color,
     onNodeSelect: (BrainGraphNode) -> Unit,
 ) {
     val nodeById = remember(nodes) { nodes.associateBy { it.id } }
@@ -386,7 +390,7 @@ private fun GraphCanvasView(
 
             // Concentric orbital rings
             listOf(0.28f, 0.48f, 0.68f).forEachIndexed { idx, factor ->
-                val ringColor = if (idx == 1) WaifuThemeTokens.GoldHighlight.copy(alpha = 0.22f)
+                val ringColor = if (idx == 1) secondaryRingColor.copy(alpha = 0.24f)
                 else accentColor.copy(alpha = 0.18f)
                 drawCircle(
                     color = ringColor,

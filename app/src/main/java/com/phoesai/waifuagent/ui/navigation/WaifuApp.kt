@@ -16,6 +16,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,8 +55,13 @@ import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.tools.ToolRunner
 import com.phoesai.waifuagent.data.voice.SttManager
+import com.phoesai.waifuagent.data.voice.SttState
 import com.phoesai.waifuagent.data.voice.TtsManager
+import com.phoesai.waifuagent.data.voice.TtsState
 import com.phoesai.waifuagent.service.FloatingOrbService
+import com.phoesai.waifuagent.service.HologramState
+import com.phoesai.waifuagent.service.OrbState
+import com.phoesai.waifuagent.ui.components.AICoreState
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
 import com.phoesai.waifuagent.ui.components.NewProjectDialog
 import com.phoesai.waifuagent.ui.components.TelegramPairingDialog
@@ -147,6 +153,24 @@ fun WaifuApp(
         )
     }
 
+    val liveSttState by chatController.sttState.collectAsStateWithLifecycle()
+    val liveTtsState by ttsManager.state.collectAsStateWithLifecycle()
+    val orbHologramState = when {
+        liveSttState is SttState.Listening -> HologramState.LISTENING
+        liveSttState is SttState.Transcribing -> HologramState.THINKING
+        liveTtsState is TtsState.Speaking -> HologramState.SPEAKING
+        chatController.hudState == AICoreState.THINKING || chatController.hudState == AICoreState.EXECUTING ->
+            HologramState.THINKING
+        chatController.hudState == AICoreState.SPEAKING -> HologramState.SPEAKING
+        else -> HologramState.STANDBY
+    }
+    LaunchedEffect(orbHologramState) {
+        OrbState.setHologramState(orbHologramState)
+    }
+    DisposableEffect(Unit) {
+        onDispose { OrbState.setHologramState(HologramState.STANDBY) }
+    }
+
     // The approval gate. Every tool goes through the executor, and this shell shows the approval overlay.
     val policy by safetyPolicy.policy.collectAsStateWithLifecycle()
     val pendingProposals by remember(repository) { repository.observePendingProposals() }
@@ -199,7 +223,7 @@ fun WaifuApp(
         chatController.isAppVisible = true
         onStopOrDispose {
             chatController.isAppVisible = false
-            sttManager.cancel() // the microphone is only ever used while the app is on screen
+            chatController.cancelListening() // the microphone is only ever used while the app is on screen
         }
     }
     LifecycleResumeEffect(chatController) {
@@ -423,7 +447,8 @@ fun WaifuApp(
                             ?: (ownerStatus as? SecretStatus.Error)?.message
                         val telegramStatus = when {
                             telegramError != null -> ChannelUiStatus.FAILED
-                            tokenStatus == SecretStatus.Saved && ownerStatus == SecretStatus.Saved -> ChannelUiStatus.CONNECTED
+                            tokenStatus == SecretStatus.Saved && ownerStatus == SecretStatus.Saved ->
+                                ChannelUiStatus.CREDENTIALS_SAVED
                             else -> ChannelUiStatus.NOT_PAIRED
                         }
                         MessagingChannelsScreen(

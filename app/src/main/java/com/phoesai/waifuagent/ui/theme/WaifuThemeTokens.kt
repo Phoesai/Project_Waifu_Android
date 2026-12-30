@@ -27,7 +27,7 @@ object WaifuThemeTokens {
 
     val InkPrimary = Color(0xFFF1F5F9)
     val InkSecondary = MikasaSlate
-    val InkMuted = Color(0xFF64748B)
+    val InkMuted = Color(0xFF7C8DA3)
     val Success = Color(0xFF10B981)
     val Warning = GoldHighlight
     val Danger = Color(0xFFEF4444)

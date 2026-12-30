@@ -37,6 +37,12 @@ import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.ui.navigation.AppTab
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Shows the Floating HUD Orb over other apps. Only the user starts it (TOOLS tab); it is never started
@@ -45,6 +51,8 @@ import kotlin.math.roundToInt
  */
 class FloatingOrbService : Service(), FloatingOrbView.Callbacks {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var stateObserverJob: Job? = null
     private lateinit var windowContext: Context
     private lateinit var windowManager: WindowManager
     private lateinit var prefs: SharedPreferences
@@ -94,6 +102,12 @@ class FloatingOrbService : Service(), FloatingOrbView.Callbacks {
         getSystemService(AppOpsManager::class.java)
             .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, overlayPermissionWatcher)
         OrbState.onStarted()
+        stateObserverJob?.cancel()
+        stateObserverJob = serviceScope.launch {
+            OrbState.state.collect { runtime ->
+                orbView?.hologramState = runtime.hologramState
+            }
+        }
     }
 
     private fun fail(message: String) {
@@ -332,6 +346,9 @@ class FloatingOrbService : Service(), FloatingOrbView.Callbacks {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, windowContext.resources.displayMetrics).roundToInt()
 
     override fun onDestroy() {
+        stateObserverJob?.cancel()
+        stateObserverJob = null
+        serviceScope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         getSystemService(AppOpsManager::class.java).stopWatchingMode(overlayPermissionWatcher)
         snapAnimator?.cancel()

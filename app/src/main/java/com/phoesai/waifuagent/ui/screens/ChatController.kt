@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import com.phoesai.waifuagent.accessibility.ScreenReadResult
 import com.phoesai.waifuagent.data.ai.AiResult
 import com.phoesai.waifuagent.data.ai.AiRouter
+import com.phoesai.waifuagent.data.ai.AudioTranscriptionResult
 import com.phoesai.waifuagent.data.ai.ChatMessage
 import com.phoesai.waifuagent.data.ai.EncodedImage
 import com.phoesai.waifuagent.data.ai.ImageEncodeResult
@@ -28,9 +29,13 @@ import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.reminders.ScheduleResult
 import com.phoesai.waifuagent.data.reminders.describe
+import com.phoesai.waifuagent.data.security.SecretId
+import com.phoesai.waifuagent.data.security.SecretResult
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.VoiceLanguage
+import com.phoesai.waifuagent.data.voice.PushToTalkRecorder
+import com.phoesai.waifuagent.data.voice.RecordingResult
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.SttState
 import com.phoesai.waifuagent.data.voice.TtsAvailability
@@ -53,6 +58,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -97,7 +107,7 @@ enum class QuickAction(val label: String, val prompt: String) {
 @Stable
 class ChatController(
     private val appContext: Context,
-    secretStore: SecretStore,
+    private val secretStore: SecretStore,
     private val repository: WaifuRepository,
     private val scope: CoroutineScope,
     val stt: SttManager,
@@ -106,10 +116,21 @@ class ChatController(
     private val currentSettings: () -> AppSettings,
 ) {
     private val router = AiRouter(secretStore)
+    private val pttRecorder = PushToTalkRecorder(appContext)
+    private val geminiSttState = MutableStateFlow<SttState>(SttState.Idle)
+    private var voiceSessionId: Long = 0L
+    private var activePttLanguage: VoiceLanguage = VoiceLanguage.BURMESE
+    private var voiceStartJob: Job? = null
+    private var transcriptionJob: Job? = null
     private var activeJob: Job? = null
     private var statusResetJob: Job? = null
     private var conversationId: String = WaifuRepository.DEFAULT_CONVERSATION_ID
     private var activeRequestId: Long = 0L
+
+    /** Unified foreground STT state covering both Gemini push-to-talk and [SttManager] fallback. */
+    val sttState: StateFlow<SttState> = combine(geminiSttState, stt.state) { gemini, device ->
+        if (gemini !is SttState.Idle) gemini else device
+    }.stateIn(scope, SharingStarted.Eagerly, SttState.Idle)
 
     val messages = mutableStateListOf<ChatMessage>()
     var inputText by mutableStateOf("")
@@ -238,6 +259,7 @@ class ChatController(
     fun displayHudState(sttState: SttState, ttsState: TtsState): AICoreState = when {
         isSending || pendingDelegation != null -> hudState
         sttState is SttState.Listening -> AICoreState.LISTENING
+        sttState is SttState.Transcribing -> AICoreState.THINKING
         ttsState is TtsState.Speaking -> AICoreState.SPEAKING
         else -> hudState
     }
@@ -253,15 +275,133 @@ class ChatController(
     /** True only once per request. */
     fun takeVoiceRequest(): Boolean = isVoiceRequested.also { isVoiceRequested = false }
 
-    /** The caller must have checked RECORD_AUDIO. The transcript only fills the draft, never sends it. */
+    /**
+     * Foreground push-to-talk only. The caller must have checked RECORD_AUDIO.
+     * Routes audio through Gemini 2.5 Flash when a Keystore-backed Gemini key is saved,
+     * and falls back to on-device [SttManager] (with CJK guard) when no Gemini key is configured.
+     * Never auto-sends transcripts.
+     */
     fun startListening(language: VoiceLanguage) {
         if (isSending || pendingDelegation != null) return
         tts.stop()
         settleHud()
-        stt.start(language) { transcript, cjkDetected ->
-            inputText = if (inputText.isBlank()) transcript else "${inputText.trimEnd()} $transcript"
-            cjkWarning = if (cjkDetected) CjkWarning() else null
+        cancelListening()
+        geminiSttState.value = SttState.Idle
+        val sessionId = ++voiceSessionId
+        activePttLanguage = language
+        voiceStartJob = scope.launch {
+            try {
+                val keyResult = secretStore.read(SecretId.GEMINI_API_KEY)
+                if (sessionId != voiceSessionId || !isAppVisible) return@launch
+                when (keyResult) {
+                    is SecretResult.Failure -> {
+                        geminiSttState.value = SttState.Error("Keystore error: ${keyResult.message}")
+                    }
+                    is SecretResult.Success -> {
+                        val hasGeminiKey = !keyResult.value.isNullOrBlank()
+                        if (hasGeminiKey) {
+                            when (val started = pttRecorder.start { if (sessionId == voiceSessionId) stopListening() }) {
+                                is RecordingResult.Success -> geminiSttState.value = SttState.Listening()
+                                is RecordingResult.Failure -> geminiSttState.value = SttState.Error(started.message)
+                            }
+                        } else if (stt.isAvailable()) {
+                            startDeviceStt(language)
+                        } else {
+                            geminiSttState.value = SttState.Error(
+                                "Gemini API key is not set and no speech recognition service was found. " +
+                                    "Add a Gemini key in CONTROL or enable Speech Recognition & Synthesis.",
+                            )
+                        }
+                    }
+                }
+            } finally {
+                if (sessionId == voiceSessionId) voiceStartJob = null
+            }
         }
+    }
+
+    /** Finishes active recording (or cancels an in-flight transcription / stops [SttManager]). */
+    fun stopListening() {
+        when {
+            pttRecorder.isRecording -> {
+                val sessionId = voiceSessionId
+                val language = activePttLanguage
+                geminiSttState.value = SttState.Transcribing(language)
+                transcriptionJob = scope.launch {
+                    try {
+                        val recorded = pttRecorder.stopAndRead()
+                        if (sessionId != voiceSessionId) return@launch
+                        when (recorded) {
+                            is RecordingResult.Failure -> {
+                                geminiSttState.value = SttState.Error(recorded.message)
+                            }
+                            is RecordingResult.Success -> {
+                                when (
+                                    val result = router.transcribeAudio(
+                                        audioBytes = recorded.audio.bytes,
+                                        mimeType = recorded.audio.mimeType,
+                                        language = language,
+                                    )
+                                ) {
+                                    is AudioTranscriptionResult.Success -> {
+                                        if (sessionId != voiceSessionId) return@launch
+                                        appendTranscript(result.transcript, result.cjkDetected)
+                                        geminiSttState.value = SttState.Idle
+                                    }
+                                    is AudioTranscriptionResult.MissingKey -> {
+                                        if (sessionId != voiceSessionId) return@launch
+                                        geminiSttState.value = SttState.Error(result.message)
+                                    }
+                                    is AudioTranscriptionResult.Failure -> {
+                                        if (sessionId != voiceSessionId) return@launch
+                                        geminiSttState.value = SttState.Error(result.message)
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        if (sessionId == voiceSessionId) geminiSttState.value = SttState.Idle
+                        throw e
+                    } finally {
+                        if (sessionId == voiceSessionId) transcriptionJob = null
+                    }
+                }
+            }
+            transcriptionJob?.isActive == true -> cancelListening()
+            stt.state.value is SttState.Listening -> stt.stop()
+        }
+    }
+
+    /** Discards any active recording, in-flight Gemini transcription, or [SttManager] session. */
+    fun cancelListening() {
+        voiceSessionId++
+        voiceStartJob?.cancel()
+        voiceStartJob = null
+        transcriptionJob?.cancel()
+        transcriptionJob = null
+        pttRecorder.cancel()
+        stt.cancel()
+        if (geminiSttState.value is SttState.Listening || geminiSttState.value is SttState.Transcribing) {
+            geminiSttState.value = SttState.Idle
+        }
+    }
+
+    fun dismissSttError() {
+        if (geminiSttState.value !is SttState.Listening && geminiSttState.value !is SttState.Transcribing) {
+            geminiSttState.value = SttState.Idle
+        }
+        stt.dismissError()
+    }
+
+    private fun startDeviceStt(language: VoiceLanguage) {
+        stt.start(language) { transcript, cjkDetected ->
+            appendTranscript(transcript, cjkDetected)
+        }
+    }
+
+    private fun appendTranscript(transcript: String, cjkDetected: Boolean) {
+        inputText = if (inputText.isBlank()) transcript else "${inputText.trimEnd()} $transcript"
+        cjkWarning = if (cjkDetected) CjkWarning() else null
     }
 
     fun toggleSpeech(message: ChatMessage, persona: WaifuPersona, language: VoiceLanguage) {
@@ -269,7 +409,7 @@ class ChatController(
             tts.stop()
             return
         }
-        stt.cancel() // otherwise the microphone would hear the reply
+        cancelListening() // otherwise the microphone would hear the reply
         if (!isSending && pendingDelegation == null) settleHud()
         tts.speak(message.id, message.text, persona, language)
     }
@@ -373,14 +513,6 @@ class ChatController(
         }
     }
 
-    fun setPreviewHudState(state: AICoreState) {
-        if (!isSending && pendingDelegation == null) {
-            statusResetJob?.cancel()
-            statusResetJob = null
-            hudState = state
-        }
-    }
-
     fun attachImage(uri: Uri?) {
         attachedImageUri = uri
     }
@@ -402,7 +534,7 @@ class ChatController(
         val screen = if (isFromDraft) attachedScreen else null
         if (text.isEmpty() && imageUri == null && screen == null) return
 
-        stt.cancel()
+        cancelListening()
         tts.stop()
         lockedNote = null
         if (isFromDraft && imageUri == null && screen == null) {
@@ -485,6 +617,7 @@ class ChatController(
     /** Before the messages are deleted: stops everything that could still add or use one. */
     fun prepareForClear() {
         stopActiveRequest()
+        cancelListening()
         tts.stop()
         pendingDelegation = null
         lockedNote = null

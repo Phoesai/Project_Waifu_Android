@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,11 +50,47 @@ object WaifuPalette {
     val DangerText = Color(0xFFFCA5A5)
 }
 
+/**
+ * Single font-family slot for UI and Myanmar copy.
+ * `app/src/main/res/font/` currently contains only `.gitkeep` (no TTF files bundled yet),
+ * so this intentionally defaults to [FontFamily.Default] to keep CI builds green.
+ * Once `noto_sans_myanmar_{regular,medium,bold}.ttf` are placed in `res/font/`, replace this
+ * with `FontFamily(Font(R.font.noto_sans_myanmar_regular), ...)`.
+ */
+val WaifuFontFamily: FontFamily = FontFamily.Default
+
+private val UntrimmedLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
+)
+
 object WaifuType {
-    val ScreenTitle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-    val CardTitle = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-    val Body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-    val Caption = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
+    val ScreenTitle = TextStyle(
+        fontFamily = WaifuFontFamily,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.4.sp,
+    )
+    val CardTitle = TextStyle(
+        fontFamily = WaifuFontFamily,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeightStyle = UntrimmedLineHeightStyle,
+    )
+    val Body = TextStyle(
+        fontFamily = WaifuFontFamily,
+        fontSize = 14.sp,
+        lineHeight = 22.sp,
+        lineHeightStyle = UntrimmedLineHeightStyle,
+    )
+    val Caption = TextStyle(
+        fontFamily = WaifuFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        lineHeightStyle = UntrimmedLineHeightStyle,
+    )
     val HudLabel = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontSize = 11.sp,
@@ -64,11 +101,30 @@ object WaifuType {
 
     /** Extra line height, untrimmed, so stacked Myanmar marks (ေ ျ ြ ု ူ) are never clipped. */
     val Burmese = TextStyle(
+        fontFamily = WaifuFontFamily,
         fontSize = 17.sp,
         lineHeight = 32.sp,
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        lineHeightStyle = UntrimmedLineHeightStyle,
     )
 }
+
+/** Material 3 typography using [WaifuFontFamily] and untrimmed line heights for Myanmar-safe dialogs and inputs. */
+val WaifuTypography = Typography(
+    titleLarge = WaifuType.ScreenTitle.copy(lineHeight = 30.sp, lineHeightStyle = UntrimmedLineHeightStyle),
+    titleMedium = WaifuType.CardTitle,
+    bodyLarge = WaifuType.Body.copy(fontSize = 15.sp, lineHeight = 24.sp),
+    bodyMedium = WaifuType.Body,
+    bodySmall = WaifuType.Caption,
+    labelLarge = TextStyle(
+        fontFamily = WaifuFontFamily,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeightStyle = UntrimmedLineHeightStyle,
+    ),
+    labelMedium = WaifuType.Caption.copy(fontWeight = FontWeight.Medium),
+    labelSmall = WaifuType.HudLabel,
+)
 
 /**
  * Widens line-height without vertical trimming when [text] contains standard Myanmar Unicode
@@ -134,7 +190,10 @@ fun ProjectWaifuTheme(
     val colors = rememberWaifuColors(persona)
     // Material's scheme is a static local, so animating it would recompose everything on every
     // frame of the fade. It switches at once; the visible surfaces fade through WaifuColors.
-    MaterialTheme(colorScheme = remember(persona) { persona.toColorScheme() }) {
+    MaterialTheme(
+        colorScheme = remember(persona) { persona.toColorScheme() },
+        typography = WaifuTypography,
+    ) {
         CompositionLocalProvider(
             LocalWaifuColors provides colors,
             LocalContentColor provides WaifuPalette.TextPrimary,

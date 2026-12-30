@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
@@ -27,8 +26,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -176,7 +178,6 @@ private fun CodeBlockCard(language: String, code: String) {
     }
 }
 
-@Suppress("DEPRECATION")
 @Composable
 private fun InlineMarkdownText(
     raw: String,
@@ -185,25 +186,10 @@ private fun InlineMarkdownText(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
-    val annotated = remember(raw, linkColor) { buildInlineAnnotatedString(raw, linkColor) }
-    val hasLinks = remember(annotated) { annotated.getStringAnnotations(TAG_URL, 0, annotated.length).isNotEmpty() }
-
-    if (hasLinks) {
-        ClickableText(
-            text = annotated,
-            style = style,
-            modifier = modifier,
-            onClick = { offset ->
-                annotated.getStringAnnotations(TAG_URL, offset, offset).firstOrNull()?.let { ann ->
-                    if (isSafeWebUrl(ann.item)) {
-                        runCatching { uriHandler.openUri(ann.item) }
-                    }
-                }
-            },
-        )
-    } else {
-        Text(text = annotated, style = style, modifier = modifier)
+    val annotated = remember(raw, linkColor, uriHandler) {
+        buildInlineAnnotatedString(raw, linkColor, uriHandler)
     }
+    Text(text = annotated, style = style, modifier = modifier)
 }
 
 private fun containsMyanmar(text: String): Boolean = text.any { it in '\u1000'..'\u109F' }
@@ -289,7 +275,11 @@ private fun parseBlocks(markdown: String): List<MdBlock> {
     return blocks
 }
 
-private fun buildInlineAnnotatedString(raw: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
+private fun buildInlineAnnotatedString(
+    raw: String,
+    linkColor: Color,
+    uriHandler: UriHandler,
+): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < raw.length) {
         // Inline code: `...`
@@ -344,10 +334,20 @@ private fun buildInlineAnnotatedString(raw: String, linkColor: Color): Annotated
                     val label = raw.substring(i + 1, closeBracket)
                     val url = raw.substring(closeBracket + 2, closeParen).trim()
                     if (isSafeWebUrl(url)) {
-                        pushStringAnnotation(tag = TAG_URL, annotation = url)
-                        pushStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                        pushLink(
+                            LinkAnnotation.Url(
+                                url = url,
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                                ),
+                                linkInteractionListener = {
+                                    if (isSafeWebUrl(url)) {
+                                        runCatching { uriHandler.openUri(url) }
+                                    }
+                                },
+                            ),
+                        )
                         append(label)
-                        pop()
                         pop()
                     } else {
                         append(label)
@@ -363,7 +363,6 @@ private fun buildInlineAnnotatedString(raw: String, linkColor: Color): Annotated
     }
 }
 
-private const val TAG_URL = "url"
 private val HEADING_REGEX = Regex("^(#{1,3})\\s+(.*)$")
 private val BULLET_REGEX = Regex("^[-*]\\s+(.*)$")
 private val NUMBER_REGEX = Regex("^(\\d+)\\.\\s+(.*)$")

@@ -5,6 +5,7 @@ import com.phoesai.waifuagent.data.settings.VoiceLanguage
 sealed interface SttState {
     data object Idle : SttState
     data class Listening(val partialText: String = "") : SttState
+    data class Transcribing(val language: VoiceLanguage) : SttState
     data class Error(val message: String) : SttState
     data class Unavailable(val message: String) : SttState
 }

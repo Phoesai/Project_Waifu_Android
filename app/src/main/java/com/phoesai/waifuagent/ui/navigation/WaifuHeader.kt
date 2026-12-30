@@ -69,7 +69,7 @@ fun WaifuHeader(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = tab.title,
+                    text = tab.titleFor(persona),
                     style = WaifuType.ScreenTitle,
                     color = colors.chipText,
                     maxLines = 1,
@@ -77,7 +77,7 @@ fun WaifuHeader(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = tab.subtitle,
+                    text = tab.subtitleFor(persona),
                     style = WaifuType.HudLabel,
                     color = colors.secondary,
                     maxLines = 1,

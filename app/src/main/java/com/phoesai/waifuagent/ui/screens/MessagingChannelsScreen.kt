@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +47,7 @@ import com.phoesai.waifuagent.ui.theme.liquidGlass
 enum class ChannelUiStatus(val label: String) {
     CONNECTED("Connected"),
     CONNECTING("Connecting..."),
+    CREDENTIALS_SAVED("Saved locally"),
     NOT_PAIRED("Not paired"),
     NOT_CONNECTED("Not connected"),
     FAILED("Connection failed"),
@@ -110,7 +111,7 @@ fun MessagingChannelsScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = WaifuThemeTokens.InkPrimary,
                     )
@@ -186,6 +187,7 @@ private fun ChannelStatusRow(
     val statusColor = when (item.status) {
         ChannelUiStatus.CONNECTED -> WaifuThemeTokens.Success
         ChannelUiStatus.CONNECTING -> WaifuThemeTokens.Warning
+        ChannelUiStatus.CREDENTIALS_SAVED -> WaifuThemeTokens.Warning
         ChannelUiStatus.NOT_PAIRED -> WaifuThemeTokens.InkSecondary
         ChannelUiStatus.NOT_CONNECTED -> WaifuThemeTokens.InkMuted
         ChannelUiStatus.FAILED -> WaifuThemeTokens.CrimsonPrimary

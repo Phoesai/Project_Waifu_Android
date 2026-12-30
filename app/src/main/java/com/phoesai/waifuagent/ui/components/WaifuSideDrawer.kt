@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.liquidGlass
@@ -114,13 +115,14 @@ fun WaifuSideDrawer(
     var moreExpanded by remember { mutableStateOf(true) }
     var reorderMode by remember { mutableStateOf(false) }
     var editableMoreItems by remember(moreItems) { mutableStateOf(moreItems) }
-    val accent = persona.primaryAccent
+    val colors = LocalWaifuColors.current
+    val accent = colors.primary
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .width(304.dp)
-            .background(WaifuThemeTokens.OledBackground)
+            .background(colors.background)
             .border(width = 1.dp, color = accent.copy(alpha = 0.22f))
             .statusBarsPadding()
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -164,7 +166,7 @@ fun WaifuSideDrawer(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(WaifuThemeTokens.MidnightSurface)
+                    .background(colors.surface)
                     .border(1.dp, WaifuThemeTokens.GlassBorderLight, CircleShape),
             ) {
                 Icon(
@@ -368,7 +370,7 @@ fun WaifuSideDrawer(
                     .weight(1f)
                     .height(44.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(WaifuThemeTokens.MidnightSurface)
+                    .background(colors.surface)
                     .border(1.dp, WaifuThemeTokens.GlassBorderLight, RoundedCornerShape(22.dp))
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +408,7 @@ fun WaifuSideDrawer(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(WaifuThemeTokens.MidnightSurface)
+                    .background(colors.surface)
                     .border(1.dp, WaifuThemeTokens.GlassBorderLight, CircleShape)
                     .clickable(onClick = onSettingsClick),
                 contentAlignment = Alignment.Center,

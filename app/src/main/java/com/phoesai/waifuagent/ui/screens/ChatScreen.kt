@@ -39,8 +39,6 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
@@ -61,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,9 +91,11 @@ import com.phoesai.waifuagent.data.voice.speechLanguageFor
 import com.phoesai.waifuagent.ui.appDetailsIntent
 import com.phoesai.waifuagent.ui.canAskAgain
 import com.phoesai.waifuagent.ui.components.AICoreHUD
-import com.phoesai.waifuagent.ui.components.AICoreState
+import com.phoesai.waifuagent.ui.components.AvatarRingState
+import com.phoesai.waifuagent.ui.components.BurmeseCaptionBar
 import com.phoesai.waifuagent.ui.components.DelegationCard
 import com.phoesai.waifuagent.ui.components.MarkdownText
+import com.phoesai.waifuagent.ui.components.PersonaAvatarBadge
 import com.phoesai.waifuagent.ui.openScreen
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
@@ -110,8 +109,8 @@ import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import com.phoesai.waifuagent.ui.theme.withBurmeseLineHeight
 
-// Items preceding messages in LazyColumn: persona, hud, hud-preview, quick-actions.
-private const val CHAT_HEADER_ITEM_COUNT = 4
+// Items preceding messages in LazyColumn: persona, hud, quick-actions.
+private const val CHAT_HEADER_ITEM_COUNT = 3
 
 @Composable
 fun ChatScreen(
@@ -132,14 +131,17 @@ fun ChatScreen(
     val context = LocalContext.current
     var saveMemoryTarget by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedSaveLevel by remember { mutableStateOf(3) }
-    val sttState by controller.stt.state.collectAsStateWithLifecycle()
+    val sttState by controller.sttState.collectAsStateWithLifecycle()
     val partialHasCjk by controller.stt.cjkDetected.collectAsStateWithLifecycle()
     val ttsState by controller.tts.state.collectAsStateWithLifecycle()
     val ttsAvailability by controller.tts.availability.collectAsStateWithLifecycle()
     val hudState = controller.displayHudState(sttState, ttsState)
+    val avatarRingState = AvatarRingState.from(hudState, sttState)
     var micDenied by remember { mutableStateOf(false) }
     var micBlocked by remember { mutableStateOf(false) } // Android will not show its dialog again
     var voiceRequestNote by remember { mutableStateOf<String?>(null) }
+
+    val hasGeminiKey = secretStatuses[SecretId.GEMINI_API_KEY] is SecretStatus.Saved
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
@@ -151,9 +153,9 @@ fun ChatScreen(
         val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         when {
-            sttState is SttState.Listening -> controller.stt.stop()
-            // Without a speech service this reports "unavailable", so don't ask for the microphone first.
-            hasPermission || !controller.stt.isAvailable() -> {
+            sttState is SttState.Listening || sttState is SttState.Transcribing -> controller.stopListening()
+            // Without a Gemini key or speech service this reports an error, so don't ask for the microphone first.
+            hasPermission || (!hasGeminiKey && !controller.stt.isAvailable()) -> {
                 micDenied = false
                 controller.startListening(settings.voiceLanguage)
             }
@@ -165,7 +167,9 @@ fun ChatScreen(
     fun startRequestedVoice() {
         voiceRequestNote = null
         when {
-            !controller.isAppVisible || controller.stt.state.value is SttState.Listening -> Unit
+            !controller.isAppVisible ||
+                controller.sttState.value is SttState.Listening ||
+                controller.sttState.value is SttState.Transcribing -> Unit
             controller.isSending ->
                 voiceRequestNote = "Voice input was not started because a request is still running."
             controller.pendingDelegation != null ->
@@ -196,7 +200,7 @@ fun ChatScreen(
     }
 
     // The microphone is only on while this screen can show that it is.
-    DisposableEffect(controller) { onDispose { controller.stt.cancel() } }
+    DisposableEffect(controller) { onDispose { controller.cancelListening() } }
 
     val savedKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
 
@@ -211,20 +215,13 @@ fun ChatScreen(
             item(key = "persona") {
                 PersonaSummary(
                     persona = persona,
-                    savedKeyCount = savedKeyCount,
+                    ringState = avatarRingState,
                     hasMessages = controller.messages.isNotEmpty(),
                     onClearClick = onClearChat,
                 )
             }
             item(key = "hud") {
                 AICoreHUD(hudState, persona, orbSize = 132.dp)
-            }
-            item(key = "hud-preview") {
-                HudPreviewStrip(
-                    selected = hudState,
-                    persona = persona,
-                    onSelect = controller::setPreviewHudState,
-                )
             }
             item(key = "quick-actions") {
                 QuickActionRow(
@@ -319,9 +316,29 @@ fun ChatScreen(
         }
 
         when (val state = sttState) {
-            is SttState.Error -> NoticeBanner(state.message, isError = true, onDismiss = controller.stt::dismissError)
-            is SttState.Unavailable -> NoticeBanner(state.message, isError = true, onDismiss = controller.stt::dismissError)
-            is SttState.Listening -> ListeningStrip(state.partialText, settings.voiceLanguage, partialHasCjk)
+            is SttState.Error -> NoticeBanner(state.message, isError = true, onDismiss = controller::dismissSttError)
+            is SttState.Unavailable -> NoticeBanner(state.message, isError = true, onDismiss = controller::dismissSttError)
+            is SttState.Listening -> BurmeseCaptionBar(
+                persona = persona,
+                ringState = AvatarRingState.LISTENING,
+                statusLabel = "LISTENING · ${settings.voiceLanguage.tag}",
+                caption = state.partialText,
+                placeholder = "Speak now. Tap the mic again to finish.",
+                isWarning = partialHasCjk,
+                actionContentDescription = "Cancel voice input",
+                onAction = controller::cancelListening,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            is SttState.Transcribing -> BurmeseCaptionBar(
+                persona = persona,
+                ringState = AvatarRingState.TRANSCRIBING,
+                statusLabel = "TRANSCRIBING · ${state.language.tag}",
+                caption = "",
+                placeholder = "Transcribing audio with Gemini…",
+                actionContentDescription = "Cancel transcription",
+                onAction = controller::cancelListening,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             SttState.Idle -> Unit
         }
 
@@ -382,11 +399,11 @@ fun ChatScreen(
             hasAttachment = controller.attachedImageUri != null || controller.attachedScreen != null,
             injectedMemoryCount = controller.injectedMemoryCount,
             voiceLanguage = settings.voiceLanguage,
-            isListening = sttState is SttState.Listening,
+            isListening = sttState is SttState.Listening || sttState is SttState.Transcribing,
             micEnabled = !controller.isSending && controller.pendingDelegation == null,
             onToggleMic = ::toggleMic,
             onToggleLanguage = {
-                controller.stt.cancel()
+                controller.cancelListening()
                 onVoiceLanguageChange(
                     if (settings.voiceLanguage == VoiceLanguage.BURMESE) VoiceLanguage.ENGLISH else VoiceLanguage.BURMESE,
                 )
@@ -496,29 +513,6 @@ private fun NoticeBanner(
     }
 }
 
-/** Live transcript. It only shows what the recognizer has really returned so far. */
-@Composable
-private fun ListeningStrip(partialText: String, language: VoiceLanguage, hasCjk: Boolean) {
-    GlassPanel(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = "LISTENING · ${language.tag}",
-            style = WaifuType.HudLabel,
-            color = if (hasCjk) WaifuPalette.Warning else LocalWaifuColors.current.chipText,
-        )
-        Text(
-            text = partialText.ifEmpty { "Speak now. Tap the mic again to finish." },
-            style = WaifuType.Body.withBurmeseLineHeight(partialText),
-            color = if (partialText.isEmpty()) WaifuPalette.TextSecondary else WaifuPalette.TextPrimary,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 @Composable
 private fun CjkWarningCard(
     warning: CjkWarning,
@@ -563,33 +557,28 @@ private fun CjkWarningCard(
 @Composable
 private fun PersonaSummary(
     persona: WaifuPersona,
-    savedKeyCount: Int,
+    ringState: AvatarRingState,
     hasMessages: Boolean,
     onClearClick: () -> Unit,
 ) {
-    val colors = LocalWaifuColors.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(colors.chipBg, CircleShape)
-                    .border(1.dp, colors.chipBorder, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(persona.icon, contentDescription = null, tint = colors.chipText, modifier = Modifier.size(20.dp))
-            }
+            PersonaAvatarBadge(
+                persona = persona,
+                ringState = ringState,
+                badgeSize = 44.dp,
+            )
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(persona.displayName, style = WaifuType.CardTitle, modifier = Modifier.weight(1f))
                     StatusChip(persona.callsign, tone = ChipTone.PERSONA)
                 }
                 Text(
-                    text = "Local Room DB · Keys $savedKeyCount/3",
+                    text = "Local Room DB · ${persona.role}",
                     style = WaifuType.Caption,
                     color = WaifuPalette.TextSecondary,
                     maxLines = 1,
@@ -602,45 +591,6 @@ private fun PersonaSummary(
                         Icons.Rounded.DeleteOutline,
                         contentDescription = "Clear chat",
                         tint = WaifuPalette.TextSecondary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HudPreviewStrip(selected: AICoreState, persona: WaifuPersona, onSelect: (AICoreState) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    GlassPanel(contentPadding = PaddingValues(vertical = 2.dp), verticalArrangement = Arrangement.Top) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded }
-                .heightIn(min = MinTouchTarget)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("HUD Preview (P1-2)", style = WaifuType.HudLabel, modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = null,
-                tint = WaifuPalette.TextSecondary,
-            )
-        }
-        if (expanded) {
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AICoreState.entries.forEach { state ->
-                    ChoiceChip(
-                        label = state.label,
-                        selected = state == selected,
-                        onClick = { onSelect(state) },
-                        dot = state.color(persona),
                     )
                 }
             }
@@ -675,8 +625,13 @@ private fun WelcomeCard(
     savedKeyCount: Int,
     onOpenControl: () -> Unit,
 ) {
+    val greeting = when (persona) {
+        WaifuPersona.ZERO_TWO -> "မင်္ဂလာပါ Darling — ကုဒ်နဲ့စနစ်ပိုင်း အဆင်သင့်ဖြစ်ပါပြီ။"
+        WaifuPersona.MIKASA -> "မင်္ဂလာပါ သခင် — အစီအစဉ်နဲ့ ဗျူဟာ အဆင်သင့်ဖြစ်ပါပြီ။"
+        WaifuPersona.ALICE -> "မင်္ဂလာပါ သခင် — စနစ် အဆင်သင့်ဖြစ်ပါပြီ။"
+    }
     GlassPanel {
-        Text("မင်္ဂလာပါ သခင် — စနစ် အဆင်သင့်ဖြစ်ပါပြီ။", style = WaifuType.Burmese)
+        Text(greeting, style = WaifuType.Burmese)
         Text(
             text = "${persona.callsign} · ${persona.displayName} calls you ${persona.callsUser.joinToString(" / ")}",
             style = WaifuType.Caption,
@@ -1016,7 +971,7 @@ private fun ChatInputBar(
             }
             ChoiceChip(
                 label = voiceLanguage.tag,
-                selected = true,
+                selected = false,
                 onClick = onToggleLanguage,
                 modifier = Modifier.semantics { contentDescription = "Voice language ${voiceLanguage.tag}, tap to switch" },
             )

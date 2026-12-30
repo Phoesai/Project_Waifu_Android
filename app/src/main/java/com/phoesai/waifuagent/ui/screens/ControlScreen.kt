@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phoesai.waifuagent.accessibility.WaifuAccessibilityService
 import com.phoesai.waifuagent.data.ai.AiProvider
 import com.phoesai.waifuagent.data.ai.DEFAULT_OPENROUTER_FREE_MODEL
 import com.phoesai.waifuagent.data.ai.validateModelId
@@ -678,13 +679,7 @@ private fun HyperOsChecklist(persona: WaifuPersona) {
 
     LifecycleResumeEffect(context) {
         overlayGranted = Settings.canDrawOverlays(context)
-        val enabledServices = runCatching {
-            Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-            ).orEmpty()
-        }.getOrDefault("")
-        accessibilityEnabled = enabledServices.contains(context.packageName, ignoreCase = true)
+        accessibilityEnabled = WaifuAccessibilityService.isServiceEnabledInSettings(context)
         onPauseOrDispose { }
     }
 

@@ -18,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -84,7 +84,7 @@ fun AdvancedSettingsScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = WaifuThemeTokens.InkPrimary,
                     )
@@ -177,7 +177,7 @@ fun AdvancedSettingsScreen(
 fun AboutScreen(
     persona: WaifuPersona,
     appName: String = "Project Waifu",
-    versionName: String = "1.0.0-debug",
+    versionName: String = "0.1",
     packageName: String = "com.phoesai.waifuagent",
     onBack: () -> Unit = {},
     onLicensesClick: () -> Unit = {},
@@ -202,7 +202,7 @@ fun AboutScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = WaifuThemeTokens.InkPrimary,
                     )

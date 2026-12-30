@@ -5,9 +5,11 @@ import com.phoesai.waifuagent.data.security.SecretResult
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.VoiceLanguage
+import com.phoesai.waifuagent.data.voice.containsCjkScript
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.Base64
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -126,6 +128,103 @@ class AiRouter(
             attemptSummaries = attempts,
             missingAllKeys = false,
         )
+    }
+
+    /**
+     * Transcribes foreground push-to-talk audio via Gemini 2.5 Flash (`inlineData`).
+     * Never logs raw audio bytes, base64 payloads, or API keys.
+     * Never fabricates a transcript on missing key, quota, network, or empty-response errors.
+     */
+    suspend fun transcribeAudio(
+        audioBytes: ByteArray,
+        mimeType: String,
+        language: VoiceLanguage,
+    ): AudioTranscriptionResult {
+        if (audioBytes.isEmpty()) {
+            return AudioTranscriptionResult.Failure("No audio data was captured. Please try again.")
+        }
+        val provider = AiProvider.GEMINI
+        val model = provider.defaultModel
+        val modelError = validateModelId(provider, model)
+        if (modelError != null) {
+            return AudioTranscriptionResult.Failure(modelError)
+        }
+
+        val apiKey = when (val keyResult = secretStore.read(provider.secretId)) {
+            is SecretResult.Failure -> {
+                return AudioTranscriptionResult.Failure("Keystore error: ${keyResult.message}")
+            }
+            is SecretResult.Success -> {
+                val value = keyResult.value?.trim()
+                if (value.isNullOrEmpty()) {
+                    return AudioTranscriptionResult.MissingKey(
+                        "Gemini API key is not set. Add it in CONTROL to use Gemini voice transcription.",
+                    )
+                }
+                value
+            }
+        }
+
+        val payload = buildGeminiAudioPayload(
+            base64Audio = Base64.getEncoder().encodeToString(audioBytes),
+            mimeType = mimeType,
+            language = language,
+        )
+
+        var lastReason = "Unknown transcription error."
+        for (attempt in 0..MAX_RETRIES) {
+            try {
+                val response = httpClient.postJson(
+                    url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                    headers = mapOf("x-goog-api-key" to apiKey),
+                    jsonBody = payload,
+                )
+
+                if (response.statusCode in 200..299) {
+                    val parsed = parseGeminiReply(response.body)
+                    val transcript = parsed?.text?.trim().orEmpty()
+                    if (transcript.isEmpty()) {
+                        return AudioTranscriptionResult.Failure("No intelligible speech was heard. Please try again.")
+                    }
+                    val cjkDetected = language == VoiceLanguage.BURMESE && containsCjkScript(transcript)
+                    return AudioTranscriptionResult.Success(
+                        transcript = transcript,
+                        model = model,
+                        cjkDetected = cjkDetected,
+                    )
+                }
+
+                val detail = sanitizeErrorMessage(provider, response.statusCode, response.body)
+                val reason = when (response.statusCode) {
+                    401, 403 -> "Gemini rejected the API key ($detail). Check your key in CONTROL."
+                    429 -> "Gemini quota or rate limit reached ($detail). Try again shortly."
+                    else -> "Gemini transcription failed ($detail)."
+                }
+                val shouldRetry = response.statusCode == 429 || response.statusCode in 500..599
+                if (!shouldRetry || attempt == MAX_RETRIES) {
+                    return AudioTranscriptionResult.Failure(reason)
+                }
+                lastReason = reason
+                val backoffMs = response.retryAfterSeconds?.times(1000L) ?: computeBackoffMs(attempt)
+                delay(backoffMs)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocketTimeoutException) {
+                lastReason = "Gemini transcription timed out. Check your connection."
+                Log.w(TAG, "Gemini audio transcription timeout on attempt ${attempt + 1}")
+                if (attempt == MAX_RETRIES) return AudioTranscriptionResult.Failure(lastReason)
+                delay(computeBackoffMs(attempt))
+            } catch (e: IOException) {
+                lastReason = "Network error during transcription (${e.javaClass.simpleName})."
+                Log.w(TAG, "Gemini audio transcription IO error on attempt ${attempt + 1}")
+                if (attempt == MAX_RETRIES) return AudioTranscriptionResult.Failure(lastReason)
+                delay(computeBackoffMs(attempt))
+            } catch (e: Exception) {
+                Log.e(TAG, "Gemini audio transcription unexpected error (${e.javaClass.simpleName})")
+                return AudioTranscriptionResult.Failure("Unexpected transcription error (${e.javaClass.simpleName}).")
+            }
+        }
+        return AudioTranscriptionResult.Failure(lastReason)
     }
 
     private suspend fun callWithBoundedRetries(
@@ -280,6 +379,43 @@ class AiRouter(
             .toString()
     }
 
+    private fun buildGeminiAudioPayload(
+        base64Audio: String,
+        mimeType: String,
+        language: VoiceLanguage,
+    ): String {
+        val instruction = when (language) {
+            VoiceLanguage.BURMESE ->
+                "Transcribe the spoken audio verbatim using standard Myanmar Unicode (never Zawgyi, never Chinese characters). " +
+                    "If the speaker mixes in English words, keep those words in English. " +
+                    "Return ONLY the transcript text with no quotes, notes, or timestamps. " +
+                    "If there is no intelligible speech, return an empty string."
+            VoiceLanguage.ENGLISH ->
+                "Transcribe the spoken audio verbatim in English (en-US). " +
+                    "Return ONLY the transcript text with no quotes, notes, or timestamps. " +
+                    "If there is no intelligible speech, return an empty string."
+        }
+        val parts = JSONArray()
+            .put(JSONObject().put("text", instruction))
+            .put(
+                JSONObject().put(
+                    "inlineData",
+                    JSONObject()
+                        .put("mimeType", mimeType)
+                        .put("data", base64Audio),
+                ),
+            )
+        val contents = JSONArray().put(
+            JSONObject()
+                .put("role", "user")
+                .put("parts", parts),
+        )
+        return JSONObject()
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("temperature", 0.0))
+            .toString()
+    }
+
     private fun buildOpenAiCompatiblePayload(
         model: String,
         systemPrompt: String,
@@ -368,4 +504,15 @@ class AiRouter(
         const val MAX_RETRIES = 2
         const val MAX_HISTORY_MESSAGES = 10
     }
+}
+
+sealed interface AudioTranscriptionResult {
+    data class Success(
+        val transcript: String,
+        val model: String,
+        val cjkDetected: Boolean,
+    ) : AudioTranscriptionResult
+
+    data class MissingKey(val message: String) : AudioTranscriptionResult
+    data class Failure(val message: String) : AudioTranscriptionResult
 }

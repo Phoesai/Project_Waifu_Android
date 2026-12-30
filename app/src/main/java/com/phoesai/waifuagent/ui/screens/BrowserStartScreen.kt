@@ -24,7 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Public
@@ -78,7 +78,7 @@ fun BrowserStartScreen(
     favorites: List<BrowserPageEntry> = emptyList(),
     bookmarks: List<BrowserPageEntry> = emptyList(),
     recentlyOpened: List<BrowserPageEntry> = emptyList(),
-    searchEngineLabel: String = "Search with Bing",
+    searchEngineLabel: String = "Search with Google",
     onBack: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
@@ -108,7 +108,7 @@ fun BrowserStartScreen(
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = Icons.Rounded.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             tint = WaifuThemeTokens.InkPrimary,
                         )

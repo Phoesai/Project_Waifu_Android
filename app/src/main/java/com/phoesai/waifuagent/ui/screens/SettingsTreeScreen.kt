@@ -19,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -101,7 +101,7 @@ fun defaultSettingsTreeGroups(): List<SettingsTreeGroup> = listOf(
             SettingsTreeItem(
                 id = "voice",
                 title = "Voice & Burmese speech",
-                subtitle = "Speech-to-text, text-to-speech, and wake triggers",
+                subtitle = "Speech-to-text and text-to-speech (push-to-talk only)",
                 icon = Icons.Rounded.GraphicEq,
                 keywords = listOf("tts", "stt", "mic", "my-mm", "burmese", "audio"),
             ),
@@ -239,7 +239,7 @@ fun SettingsTreeScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = WaifuThemeTokens.InkPrimary,
                     )
