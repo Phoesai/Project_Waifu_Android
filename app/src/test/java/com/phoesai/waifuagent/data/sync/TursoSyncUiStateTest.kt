@@ -131,4 +131,48 @@ class TursoSyncUiStateTest {
         assertTrue(causeFailure is SyncPushResult.Failed)
         assertSame(rootCause, (causeFailure as SyncPushResult.Failed).error)
     }
+
+    @Test
+    fun resolveInitialSyncPhaseDefaultsToOfflineWhenUnconfigured() {
+        assertEquals(SyncPhase.OFFLINE, resolveInitialSyncPhase(lastError = null, lastSyncAt = null))
+        assertEquals(SyncPhase.OK, resolveInitialSyncPhase(lastError = null, lastSyncAt = "2026-12-30T04:00:00Z"))
+        assertEquals(SyncPhase.ERROR, resolveInitialSyncPhase(lastError = "HTTP 401", lastSyncAt = null))
+        assertEquals(SyncPhase.ERROR, resolveInitialSyncPhase(lastError = "HTTP 401", lastSyncAt = "2026-12-30T04:00:00Z"))
+    }
+
+    @Test
+    fun applyCredentialStatusMarksMissingCredentialsOfflineAndClearsError() {
+        val okState = SyncUiState(phase = SyncPhase.OK, lastSyncAt = "2026-12-30T04:00:00Z", lastError = "stale")
+        val updated = applyCredentialStatus(okState, credentialsPresent = false)
+
+        assertEquals(SyncPhase.OFFLINE, updated.phase)
+        assertEquals(null, updated.lastError)
+        assertEquals("2026-12-30T04:00:00Z", updated.lastSyncAt)
+    }
+
+    @Test
+    fun applyCredentialStatusClearsOfflineWhenCredentialsPresent() {
+        val neverSynced = applyCredentialStatus(SyncUiState(phase = SyncPhase.OFFLINE), credentialsPresent = true)
+        assertEquals(SyncPhase.IDLE, neverSynced.phase)
+
+        val previouslySynced = applyCredentialStatus(
+            SyncUiState(phase = SyncPhase.OFFLINE, lastSyncAt = "2026-12-30T04:00:00Z"),
+            credentialsPresent = true,
+        )
+        assertEquals(SyncPhase.OK, previouslySynced.phase)
+    }
+
+    @Test
+    fun applyCredentialStatusNeverOverridesActiveOrErrorStates() {
+        val testing = SyncUiState(phase = SyncPhase.TESTING)
+        val syncing = SyncUiState(phase = SyncPhase.SYNCING)
+        val error = SyncUiState(phase = SyncPhase.ERROR, lastError = "Keystore error")
+
+        assertEquals(testing, applyCredentialStatus(testing, credentialsPresent = false))
+        assertEquals(testing, applyCredentialStatus(testing, credentialsPresent = true))
+        assertEquals(syncing, applyCredentialStatus(syncing, credentialsPresent = false))
+        assertEquals(syncing, applyCredentialStatus(syncing, credentialsPresent = true))
+        assertEquals(error, applyCredentialStatus(error, credentialsPresent = false))
+        assertEquals(error, applyCredentialStatus(error, credentialsPresent = true))
+    }
 }
