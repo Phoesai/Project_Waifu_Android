@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phoesai.waifuagent.ui.ToolLabels
 import com.phoesai.waifuagent.ui.theme.BurmeseTypography
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -126,6 +127,8 @@ fun ActionProposalCard(
     onExecute: () -> Unit,
     onCancel: () -> Unit = {},
     modifier: Modifier = Modifier,
+    toolId: String? = null,
+    preferBurmese: Boolean = false,
     executeLabel: String = "EXECUTE",
     cancelLabel: String = "CANCEL",
     reduceMotion: Boolean = false,
@@ -205,6 +208,22 @@ fun ActionProposalCard(
 
         // Proposal content
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            toolId?.takeIf { it.isNotBlank() }?.let { id ->
+                val toolLabel = ToolLabels.labelFor(id, preferBurmese)
+                val isBurmeseToolLabel = BurmeseTypography.containsBurmese(toolLabel)
+                Text(
+                    text = toolLabel,
+                    color = accentColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = if (isBurmeseToolLabel) {
+                        BurmeseTypography.preferredMyanmarFontFamily
+                    } else {
+                        FontFamily.Monospace
+                    },
+                    lineHeight = if (isBurmeseToolLabel) 20.sp else 16.sp,
+                )
+            }
             Text(
                 text = title,
                 color = MaterialTheme.colorScheme.onSurface,

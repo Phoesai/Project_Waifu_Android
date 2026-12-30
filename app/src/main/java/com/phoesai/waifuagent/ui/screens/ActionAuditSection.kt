@@ -17,6 +17,7 @@ import com.phoesai.waifuagent.data.proposals.ProposalStatus
 import com.phoesai.waifuagent.data.proposals.effectiveRisk
 import com.phoesai.waifuagent.data.proposals.timeLeft
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
+import com.phoesai.waifuagent.ui.ToolLabels
 import com.phoesai.waifuagent.ui.components.RiskChip
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.GlassPanel
@@ -70,6 +71,7 @@ fun ActionAuditSection(
 @Composable
 private fun AuditRow(proposal: ActionProposalEntity, timezone: String, onReview: () -> Unit, onReject: () -> Unit) {
     val isLive = proposal.status == ProposalStatus.PENDING.name && !proposal.timeLeft().isZero
+    val toolLabel = ToolLabels.labelFor(proposal.toolId)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = proposal.title,
@@ -89,7 +91,11 @@ private fun AuditRow(proposal: ActionProposalEntity, timezone: String, onReview:
             )
             RiskChip(proposal.effectiveRisk)
         }
-        Caption("${WaifuPersona.fromId(proposal.personaId).displayName} · ${localTime(proposal.createdAt, timezone)}")
+        Text(
+            text = "$toolLabel · ${WaifuPersona.fromId(proposal.personaId).displayName} · ${localTime(proposal.createdAt, timezone)}",
+            style = WaifuType.Caption.withBurmeseLineHeight(toolLabel),
+            color = WaifuPalette.TextSecondary,
+        )
         proposal.resultMessage?.takeIf { it.isNotBlank() }?.let { result ->
             Text(
                 text = result,
