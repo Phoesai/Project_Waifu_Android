@@ -81,6 +81,19 @@ jobs:
       - name: Run app checks
         run: bash tools/check.sh app
 
+      - name: Print failure summary
+        if: failure()
+        run: |
+          echo "=== Test XML failures ==="
+          grep -rnE "failures=\"[1-9]|errors=\"[1-9]|<failure|<error" app/build/test-results/ 2>/dev/null || echo "No test XML failures found."
+          echo "=== Lint text/xml summary ==="
+          find app/build/reports -maxdepth 2 -type f 2>/dev/null || true
+          if [ -f app/build/reports/lint-results-debug.xml ]; then
+            grep -nE "severity=\"(Error|Fatal)\"|message=" app/build/reports/lint-results-debug.xml | head -n 50 || true
+          elif [ -f app/build/reports/lint-results-debug.txt ]; then
+            head -n 50 app/build/reports/lint-results-debug.txt || true
+          fi
+
       - name: Upload test and lint reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
