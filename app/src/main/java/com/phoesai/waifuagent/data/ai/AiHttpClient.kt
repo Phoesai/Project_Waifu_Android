@@ -22,6 +22,7 @@ data class HttpResponse(
     val statusCode: Int,
     val body: String,
     val retryAfterSeconds: Long? = null,
+    val retryAfterHeader: String? = null,
     val contentType: String? = null,
     val finalUrl: String? = null,
 )
@@ -190,12 +191,14 @@ class AiHttpClient(
             coroutineContext.ensureActive()
             val code = opened.responseCode
             val contentType = opened.contentType
-            val retryAfter = parseRetryAfterSeconds(opened.getHeaderField("Retry-After"))
+            val rawRetryAfter = opened.getHeaderField("Retry-After")
+            val retryAfter = parseRetryAfterSeconds(rawRetryAfter)
             if (!followRedirects && code in REDIRECT_CODES) {
                 return HttpResponse(
                     statusCode = code,
                     body = "",
                     retryAfterSeconds = retryAfter,
+                    retryAfterHeader = rawRetryAfter,
                     contentType = contentType,
                     finalUrl = opened.getHeaderField("Location"),
                 )
@@ -211,6 +214,7 @@ class AiHttpClient(
                 statusCode = code,
                 body = body,
                 retryAfterSeconds = retryAfter,
+                retryAfterHeader = rawRetryAfter,
                 contentType = contentType,
                 finalUrl = url,
             )
