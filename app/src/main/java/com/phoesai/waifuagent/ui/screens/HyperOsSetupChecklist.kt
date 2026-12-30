@@ -81,6 +81,20 @@ fun defaultHyperOsChecklistSteps(
         isCompleted = false,
         isManualOnly = true,
     ),
+    HyperOsChecklistStep(
+        id = "developer_options",
+        title = "Developer Options",
+        subtitle = "Settings > About phone > tap OS/MIUI version 7 times to unlock Developer options.",
+        isCompleted = false,
+        isManualOnly = true,
+    ),
+    HyperOsChecklistStep(
+        id = "usb_wireless_debugging",
+        title = "USB / Wireless Debugging",
+        subtitle = "Developer options > USB debugging / Wireless debugging for ADB sideload & testing on Xiaomi Civi 2.",
+        isCompleted = false,
+        isManualOnly = true,
+    ),
 )
 
 /**
@@ -96,6 +110,9 @@ fun openHyperOsStepSettings(context: Context, stepId: String) {
         "autostart", "restricted_settings" -> Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:${context.packageName}"),
+        )
+        "developer_options", "usb_wireless_debugging" -> Intent(
+            Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
         )
         else -> Intent(Settings.ACTION_SETTINGS)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
