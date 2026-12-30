@@ -2,6 +2,8 @@ package com.phoesai.waifuagent
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import com.phoesai.waifuagent.data.db.WaifuDatabase
 import com.phoesai.waifuagent.data.memory.ImageStore
 import com.phoesai.waifuagent.data.memory.WaifuRepository
@@ -10,9 +12,15 @@ import com.phoesai.waifuagent.data.safety.SafetyPolicyRepository
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
+import com.phoesai.waifuagent.ui.theme.BurmeseTypography
 
 /** App-scoped singleton hub for shared repositories, storage, and background helpers. */
 class WaifuApplication : Application() {
+
+    override fun onCreate() {
+        super.onCreate()
+        BurmeseTypography.preferredMyanmarFontFamily = FontFamily(Font(R.font.pyidaungsu))
+    }
 
     val settingsRepository: AppSettingsRepository by lazy {
         AppSettingsRepository(applicationContext)
