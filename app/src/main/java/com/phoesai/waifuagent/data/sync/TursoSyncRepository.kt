@@ -71,6 +71,46 @@ internal fun mergeSyncUiState(
 }
 
 /**
+ * Resolves the cold-start [SyncPhase] from persisted sync metadata.
+ * Defaults to [SyncPhase.OFFLINE] when no prior sync or error exists so unconfigured
+ * startups stay honest until credentials/connectivity are verified.
+ */
+internal fun resolveInitialSyncPhase(
+    lastError: String?,
+    lastSyncAt: String?,
+): SyncPhase = when {
+    lastError != null -> SyncPhase.ERROR
+    lastSyncAt != null -> SyncPhase.OK
+    else -> SyncPhase.OFFLINE
+}
+
+/**
+ * Merges an async credential-presence check into [SyncUiState].
+ * Never overrides active [SyncPhase.TESTING], [SyncPhase.SYNCING], or [SyncPhase.ERROR].
+ * Missing credentials always transition to [SyncPhase.OFFLINE] with `lastError = null`.
+ */
+internal fun applyCredentialStatus(
+    current: SyncUiState,
+    credentialsPresent: Boolean,
+): SyncUiState {
+    if (current.phase == SyncPhase.TESTING ||
+        current.phase == SyncPhase.SYNCING ||
+        current.phase == SyncPhase.ERROR
+    ) {
+        return current
+    }
+    return if (credentialsPresent) {
+        if (current.phase == SyncPhase.OFFLINE) {
+            current.copy(phase = if (current.lastSyncAt != null) SyncPhase.OK else SyncPhase.IDLE)
+        } else {
+            current
+        }
+    } else {
+        current.copy(phase = SyncPhase.OFFLINE, lastError = null)
+    }
+}
+
+/**
  * Maps a raw [TursoResult] sync outcome to the shared [SyncPushResult] model in `:core`.
  */
 internal fun mapTursoSyncToPushResult(
