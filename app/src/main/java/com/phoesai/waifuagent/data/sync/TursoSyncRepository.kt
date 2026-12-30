@@ -109,6 +109,19 @@ class TursoSyncRepository(
     private val _state = MutableStateFlow(loadPersistedState())
     val state: StateFlow<SyncUiState> = _state.asStateFlow()
 
+    /**
+     * Observes [SyncUiState] combined with the live Room `SYNC_PENDING` row count.
+     */
+    fun observeUiState(
+        pendingSyncCount: Flow<Int>,
+        scope: CoroutineScope,
+    ): StateFlow<SyncUiState> = combine(_state, pendingSyncCount, ::mergeSyncUiState)
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = _state.value,
+        )
+
     suspend fun testConnection(): TursoResult<Unit> = withContext(Dispatchers.IO) {
         if (!mutex.tryLock()) {
             return@withContext TursoResult.Failure("Sync or connection test already running.")
