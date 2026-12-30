@@ -32,8 +32,8 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.phoesai.waifuagent.R
+import com.phoesai.waifuagent.WaifuApplication
 import com.phoesai.waifuagent.assist.WaifuIntents
-import com.phoesai.waifuagent.data.settings.AppSettingsRepository
 import com.phoesai.waifuagent.ui.navigation.AppTab
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
 import kotlin.math.roundToInt
@@ -340,7 +340,7 @@ class FloatingOrbService : Service(), FloatingOrbView.Callbacks {
     }
 
     private fun currentPersona(): WaifuPersona =
-        WaifuPersona.fromId(AppSettingsRepository(this).settings.value.activePersonaId)
+        WaifuPersona.fromId(WaifuApplication.from(this).settingsRepository.settings.value.activePersonaId)
 
     private fun dp(value: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, windowContext.resources.displayMetrics).roundToInt()
