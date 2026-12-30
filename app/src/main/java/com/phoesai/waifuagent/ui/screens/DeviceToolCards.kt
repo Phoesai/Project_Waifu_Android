@@ -140,8 +140,9 @@ fun AppLauncherCard(policy: SafetyPolicy, requester: ToolRequester) {
         refresh++
         onPauseOrDispose { }
     }
-    val apps by produceState<List<LaunchableApp>?>(initialValue = null, policy, refresh) {
-        value = loadLaunchableApps(context.applicationContext, policy)
+    var apps by remember { mutableStateOf<List<LaunchableApp>?>(null) }
+    LaunchedEffect(policy, refresh) {
+        apps = loadLaunchableApps(context.applicationContext, policy)
     }
 
     GlassPanel {
