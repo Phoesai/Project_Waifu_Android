@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -18,6 +19,9 @@ import com.phoesai.waifuagent.data.proposals.effectiveRisk
 import com.phoesai.waifuagent.data.proposals.timeLeft
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.ui.ToolLabels
+import com.phoesai.waifuagent.ui.components.ActionProposalCard
+import com.phoesai.waifuagent.ui.components.ActionProposalController
+import com.phoesai.waifuagent.ui.components.ActionProposalStage
 import com.phoesai.waifuagent.ui.components.RiskChip
 import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.GlassPanel
