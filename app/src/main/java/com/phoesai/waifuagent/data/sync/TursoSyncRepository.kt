@@ -23,24 +23,51 @@ import com.phoesai.waifuagent.data.security.SecretStore
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-enum class SyncPhase { IDLE, TESTING, SYNCING, OK, ERROR }
+enum class SyncPhase { IDLE, OFFLINE, PENDING, TESTING, SYNCING, OK, ERROR }
 
 data class SyncUiState(
-    val phase: SyncPhase = SyncPhase.IDLE,
+    val phase: SyncPhase = SyncPhase.OFFLINE,
     val lastSyncAt: String? = null,
     val lastSummary: String? = null,
     val lastError: String? = null,
     val lastTestResult: String? = null,
+    val pendingChanges: Int = 0,
 )
+
+/**
+ * Combines base [SyncUiState] with the real Room `SYNC_PENDING` row count.
+ * Preserves [SyncPhase.TESTING], [SyncPhase.SYNCING], [SyncPhase.ERROR], and [SyncPhase.OFFLINE].
+ */
+internal fun mergeSyncUiState(
+    current: SyncUiState,
+    pendingCount: Int,
+): SyncUiState {
+    val effectivePhase = when {
+        current.phase == SyncPhase.TESTING ||
+            current.phase == SyncPhase.SYNCING ||
+            current.phase == SyncPhase.ERROR -> current.phase
+        pendingCount > 0 && current.phase != SyncPhase.OFFLINE -> SyncPhase.PENDING
+        else -> current.phase
+    }
+    return current.copy(
+        phase = effectivePhase,
+        pendingChanges = pendingCount,
+    )
+}
 
 private class SyncCounters {
     var pushed = 0
