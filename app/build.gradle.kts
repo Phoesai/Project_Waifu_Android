@@ -5,6 +5,14 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+fun isFlagEnabled(name: String): Boolean {
+    val raw = providers.gradleProperty(name).orNull ?: return false
+    return raw.isBlank() || raw.equals("true", ignoreCase = true) || raw == "1"
+}
+
+val arm64Only = isFlagEnabled("arm64Only")
+val devInstall = isFlagEnabled("devInstall")
+
 android {
     namespace = "com.phoesai.waifuagent"
     compileSdk = 35
@@ -23,6 +31,18 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (devInstall) {
+                applicationIdSuffix = ".dev"
+                versionNameSuffix = "-dev"
+            }
+            if (arm64Only) {
+                ndk {
+                    abiFilters.clear()
+                    abiFilters.add("arm64-v8a")
+                }
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
