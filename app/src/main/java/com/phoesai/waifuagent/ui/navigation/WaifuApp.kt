@@ -411,6 +411,10 @@ fun WaifuApp(
                                     onPersonaSelected = selectPersona,
                                     onSettingsChange = updateSettings,
                                     onSyncCompleted = onSyncCompleted,
+                                    aiDiagnostics = deriveAiDiagnostics(
+                                        messages = chatController.messages,
+                                        missingAllKeys = chatController.lastErrorMissingKeys,
+                                    ),
                                 )
                             }
                         }
