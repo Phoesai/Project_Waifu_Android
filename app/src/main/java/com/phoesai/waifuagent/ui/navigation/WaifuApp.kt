@@ -41,6 +41,7 @@ import com.phoesai.waifuagent.data.proposals.ProposalExecutor
 import com.phoesai.waifuagent.data.proposals.ProposalStatus
 import com.phoesai.waifuagent.data.proposals.RequestResult
 import com.phoesai.waifuagent.data.proposals.WaifuTool
+import com.phoesai.waifuagent.data.proposals.effectiveRisk
 import com.phoesai.waifuagent.data.reminders.ReminderScheduler
 import com.phoesai.waifuagent.data.reminders.ReminderTimes
 import com.phoesai.waifuagent.data.reminders.describe
