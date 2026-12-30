@@ -824,8 +824,9 @@ private fun AttachedImageStrip(
 @Composable
 private fun UriThumbnail(uri: Uri, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = uri) {
-        value = ImageEncoder.decodeThumbnail(context.contentResolver, uri)
+    var bitmap by remember(uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(uri) {
+        bitmap = ImageEncoder.decodeThumbnail(context.contentResolver, uri)
     }
     val shape = RoundedCornerShape(10.dp)
     Box(
