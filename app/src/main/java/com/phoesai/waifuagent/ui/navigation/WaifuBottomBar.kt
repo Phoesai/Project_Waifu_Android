@@ -18,36 +18,57 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
-import com.phoesai.waifuagent.ui.theme.WaifuShapes
 import com.phoesai.waifuagent.ui.theme.WaifuType
 
-/** Fixed bottom bar tinted by the active persona. Its colour runs under the gesture area; its buttons stay above it. */
+/**
+ * Fixed bottom bar with chamfered top corners (`techBox` top cuts), subtle primary hairline glow
+ * top edge, and active tab emphasis indicator dot.
+ */
 @Composable
 fun WaifuBottomBar(current: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalWaifuColors.current
+    val cutPx = with(LocalDensity.current) { 14.dp.toPx() }
+    val barShape = GenericShape { size, _ ->
+        moveTo(cutPx, 0f)
+        lineTo(size.width - cutPx, 0f)
+        lineTo(size.width, cutPx)
+        lineTo(size.width, size.height)
+        lineTo(0f, size.height)
+        lineTo(0f, cutPx)
+        close()
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .clip(barShape)
             .drawBehind {
                 val line = 1.dp.toPx()
-                drawRect(colors.surface.copy(alpha = 0.94f))
+                drawRect(colors.panelBg.copy(alpha = 0.96f))
+                // Top primary hairline glow edge
                 drawLine(
-                    color = colors.panelBorder,
-                    start = Offset(0f, line / 2),
-                    end = Offset(size.width, line / 2),
+                    color = colors.primary.copy(alpha = 0.55f),
+                    start = Offset(cutPx, line / 2f),
+                    end = Offset(size.width - cutPx, line / 2f),
                     strokeWidth = line,
                 )
             }
@@ -64,38 +85,49 @@ fun WaifuBottomBar(current: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifi
 @Composable
 private fun TabButton(tab: AppTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = LocalWaifuColors.current
-    val content = if (selected) colors.chipText else colors.inkMuted
-    val indicatorShape = WaifuShapes.techTag(6.dp)
+    val labelColor = if (selected) colors.emphasis else colors.inkMuted
+    val iconFrameShape = RoundedCornerShape(10.dp)
+
     Column(
         modifier = modifier
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .heightIn(min = 60.dp)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
         Box(
             modifier = Modifier
-                .background(if (selected) colors.chipBg else Color.Transparent, indicatorShape)
+                .background(if (selected) colors.primary.copy(alpha = 0.14f) else Color.Transparent, iconFrameShape)
                 .then(
-                    if (selected) Modifier.border(1.dp, colors.panelBorder, indicatorShape)
+                    if (selected) Modifier.border(1.dp, colors.primary.copy(alpha = 0.7f), iconFrameShape)
                     else Modifier,
                 )
-                .padding(horizontal = 16.dp, vertical = 3.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = tab.icon,
                 contentDescription = null, // the label below names the tab
-                tint = if (selected) colors.primary else content,
-                modifier = Modifier.size(22.dp),
+                tint = if (selected) colors.primary else colors.inkMuted,
+                modifier = Modifier.size(20.dp),
             )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(5.dp)
+                        .background(colors.emphasis, CircleShape),
+                )
+            }
         }
         Text(
             text = tab.name,
             style = WaifuType.HudLabel,
-            fontSize = 10.sp,
-            letterSpacing = 0.sp,
-            color = content,
+            fontSize = 9.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 0.2.sp,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
