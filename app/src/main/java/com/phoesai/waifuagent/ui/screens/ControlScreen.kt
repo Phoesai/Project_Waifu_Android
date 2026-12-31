@@ -193,40 +193,23 @@ fun ControlScreen(
                 )
             }
 
-            // F6 2-Row 5-Tab Sub-Navigation Grid
-            Column(
+            // F6 Single-row horizontal scrollable 5-tab sub-navigation
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.panelBg, RoundedCornerShape(12.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(12.dp))
-                    .padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(ControlSubTab.GENERAL, ControlSubTab.AGENTS, ControlSubTab.INTEGRATIONS).forEach { tab ->
-                        SubTabButton(
-                            label = tab.label,
-                            selected = activeSubTab == tab,
-                            onClick = { activeSubTab = tab },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(ControlSubTab.WORKFLOWS, ControlSubTab.ADVANCED).forEach { tab ->
-                        SubTabButton(
-                            label = tab.label,
-                            selected = activeSubTab == tab,
-                            onClick = { activeSubTab = tab },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                ControlSubTab.entries.forEach { tab ->
+                    SubTabButton(
+                        label = tab.label,
+                        selected = activeSubTab == tab,
+                        onClick = { activeSubTab = tab },
+                    )
                 }
             }
 
