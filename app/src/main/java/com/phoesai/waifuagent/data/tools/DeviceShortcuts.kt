@@ -7,8 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import com.phoesai.waifuagent.data.safety.BlockDecision
-import com.phoesai.waifuagent.data.safety.SafetyPolicy
+import com.phoesai.waifuagent.core.safety.BlockDecision
+import com.phoesai.waifuagent.core.safety.SafetyPolicy
 import com.phoesai.waifuagent.domain.burmeseDigitsToAscii
 import java.text.Collator
 import kotlinx.coroutines.Dispatchers
