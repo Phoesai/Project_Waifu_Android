@@ -555,6 +555,14 @@ class ChatController(
                 executeLocalCommand(persona, settings, text, command)
                 return
             }
+            val taskCommand = parseTaskCommand(text)
+            if (taskCommand != null) {
+                inputText = ""
+                cjkWarning = null
+                pendingDelegation = null
+                executeTaskCommandFastPath(persona, text, taskCommand)
+                return
+            }
         }
         if (!bypassDelegation) {
             val suggestion = PersonaDelegation.suggest(text, hasImage = imageUri != null, activePersona = persona)
