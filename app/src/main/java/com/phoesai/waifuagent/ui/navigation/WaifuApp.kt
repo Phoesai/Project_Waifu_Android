@@ -409,7 +409,7 @@ fun WaifuApp(
                             syncStateLabel = syncStateLabel,
                             batteryPercent = batteryInfo.first,
                             isCharging = batteryInfo.second,
-                            voiceStatusLabel = voiceMatrixState.pillLabel,
+                            voiceStatusLabel = voiceStatusLabel,
                         )
                     },
                     bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
