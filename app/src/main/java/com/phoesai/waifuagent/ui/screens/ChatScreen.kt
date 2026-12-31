@@ -693,6 +693,7 @@ private fun ChatBubble(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val msgPersona = WaifuPersona.fromId(message.personaId)
+    var feedback by remember(message.id) { mutableStateOf<Int?>(null) } // 1 = up, -1 = down
 
     when (message.role) {
         MessageRole.USER -> {
