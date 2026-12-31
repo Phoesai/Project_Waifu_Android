@@ -146,6 +146,7 @@ private fun TasksSection(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var newTaskTitle by rememberSaveable { mutableStateOf("") }
     var newTaskPriority by rememberSaveable { mutableStateOf("MEDIUM") }
+    var newTaskPriorityMenuOpen by remember { mutableStateOf(false) }
     var newTaskDue by rememberSaveable { mutableStateOf("") }
     var expandedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingTask by remember { mutableStateOf<TaskEntity?>(null) }
