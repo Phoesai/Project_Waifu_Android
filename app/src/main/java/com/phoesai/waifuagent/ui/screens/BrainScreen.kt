@@ -1,6 +1,11 @@
 package com.phoesai.waifuagent.ui.screens
 
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Lock
@@ -171,6 +177,7 @@ fun BrainScreen(
         var viewMode by rememberSaveable { mutableStateOf("MATRIX") }
         var activeTaxonomy by rememberSaveable { mutableStateOf("ALL") }
         var showHelp by remember { mutableStateOf(false) }
+        var showFilters by rememberSaveable { mutableStateOf(false) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +335,7 @@ fun BrainScreen(
             }
         }
 
-        // Search + Add button
+        // Filter toggle + Add button next to Search
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -350,6 +357,19 @@ fun BrainScreen(
                 ),
             )
             IconButton(
+                modifier = Modifier
+                    .size(MinTouchTarget)
+                    .background(if (showFilters) colors.primary.copy(alpha = 0.18f) else colors.panelBg, RoundedCornerShape(10.dp))
+                    .border(1.dp, if (showFilters) colors.primary else colors.panelBorder, RoundedCornerShape(10.dp)),
+                onClick = { showFilters = !showFilters },
+            ) {
+                Icon(
+                    Icons.Rounded.FilterList,
+                    contentDescription = if (showFilters) "Hide filters" else "Show filters",
+                    tint = if (showFilters) colors.primary else colors.inkMuted,
+                )
+            }
+            IconButton(
                 modifier = Modifier.size(MinTouchTarget),
                 onClick = {
                     when (section) {
@@ -369,22 +389,31 @@ fun BrainScreen(
             }
         }
 
-        // Section tabs
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrainSection.entries.forEach { tab ->
-                ChoiceChip(label = tab.label, selected = section == tab, onClick = { section = tab })
-            }
-        }
-
-        // Level filter chips for Memories
-        if (section == BrainSection.MEMORIES) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ChoiceChip(label = "ALL", selected = levelFilter == null, onClick = { levelFilter = null })
-                (0..7).forEach { lvl ->
-                    ChoiceChip(label = "L$lvl", selected = levelFilter == lvl, onClick = { levelFilter = lvl })
+        // Collapsible filters (section tabs + L0-L7 chips)
+        AnimatedVisibility(
+            visible = showFilters,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BrainSection.entries.forEach { tab ->
+                        ChoiceChip(label = tab.label, selected = section == tab, onClick = { section = tab })
+                    }
+                }
+                if (section == BrainSection.MEMORIES) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ChoiceChip(label = "ALL", selected = levelFilter == null, onClick = { levelFilter = null })
+                        (0..7).forEach { lvl ->
+                            ChoiceChip(label = "L$lvl", selected = levelFilter == lvl, onClick = { levelFilter = lvl })
+                        }
+                    }
                 }
             }
         }
