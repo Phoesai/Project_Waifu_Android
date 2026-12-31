@@ -138,8 +138,9 @@ fun HyperOsSetupChecklist(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val verifiedSteps = steps.filterNot { it.isManualOnly }
-    val completedCount = verifiedSteps.count { it.isCompleted }
+    val requiredSteps = steps.filterNot { it.isManualOnly }
+    val manualSteps = steps.filter { it.isManualOnly }
+    val completedCount = requiredSteps.count { it.isCompleted }
     val accentColor = persona.primaryAccent
     val highlightColor = persona.secondaryAccent
     val successColor = WaifuPalette.Success
@@ -166,8 +167,8 @@ fun HyperOsSetupChecklist(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "$completedCount / ${verifiedSteps.size} verified",
-                color = if (completedCount == verifiedSteps.size && verifiedSteps.isNotEmpty()) {
+                text = "$completedCount / ${requiredSteps.size} verified",
+                color = if (completedCount == requiredSteps.size && requiredSteps.isNotEmpty()) {
                     successColor
                 } else {
                     highlightColor
@@ -177,77 +178,126 @@ fun HyperOsSetupChecklist(
             )
         }
 
-        steps.forEach { step ->
-            val borderColor = when {
-                step.isCompleted -> successColor.copy(alpha = 0.55f)
-                step.isManualOnly -> accentColor.copy(alpha = 0.20f)
-                else -> accentColor.copy(alpha = 0.35f)
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.04f))
-                    .border(1.dp, borderColor, RoundedCornerShape(10.dp))
-                    .clickable {
+        if (requiredSteps.isNotEmpty()) {
+            Text(
+                text = "REQUIRED ($completedCount/${requiredSteps.size})",
+                color = highlightColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+            )
+            requiredSteps.forEach { step ->
+                HyperOsStepRow(
+                    step = step,
+                    accentColor = accentColor,
+                    highlightColor = highlightColor,
+                    successColor = successColor,
+                    onClick = {
                         openHyperOsStepSettings(context, step.id)
                         onStepClick(step)
-                    }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (step.isCompleted) successColor else Color.Transparent,
-                        )
-                        .border(
-                            1.5.dp,
-                            when {
-                                step.isCompleted -> successColor
-                                step.isManualOnly -> Color.White.copy(alpha = 0.35f)
-                                else -> highlightColor.copy(alpha = 0.7f)
-                            },
-                            CircleShape,
-                        ),
+                    },
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = step.title,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = when {
-                                step.isCompleted -> "ON"
-                                step.isManualOnly -> "MANUAL"
-                                else -> "TAP TO OPEN"
-                            },
-                            color = when {
-                                step.isCompleted -> successColor
-                                step.isManualOnly -> Color.White.copy(alpha = 0.5f)
-                                else -> highlightColor
-                            },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Text(
-                        text = step.subtitle,
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
-                    )
-                }
             }
+        }
+
+        if (manualSteps.isNotEmpty()) {
+            Text(
+                text = "MANUAL GUIDES (${manualSteps.size})",
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            manualSteps.forEach { step ->
+                HyperOsStepRow(
+                    step = step,
+                    accentColor = accentColor,
+                    highlightColor = highlightColor,
+                    successColor = successColor,
+                    onClick = {
+                        openHyperOsStepSettings(context, step.id)
+                        onStepClick(step)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HyperOsStepRow(
+    step: HyperOsChecklistStep,
+    accentColor: Color,
+    highlightColor: Color,
+    successColor: Color,
+    onClick: () -> Unit,
+) {
+    val borderColor = when {
+        step.isCompleted -> successColor.copy(alpha = 0.55f)
+        step.isManualOnly -> accentColor.copy(alpha = 0.20f)
+        else -> accentColor.copy(alpha = 0.35f)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(
+                    if (step.isCompleted) successColor else Color.Transparent,
+                )
+                .border(
+                    1.5.dp,
+                    when {
+                        step.isCompleted -> successColor
+                        step.isManualOnly -> Color.White.copy(alpha = 0.35f)
+                        else -> highlightColor.copy(alpha = 0.7f)
+                    },
+                    CircleShape,
+                ),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = step.title,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = when {
+                        step.isCompleted -> "ON"
+                        step.isManualOnly -> "MANUAL"
+                        else -> "TAP TO OPEN"
+                    },
+                    color = when {
+                        step.isCompleted -> successColor
+                        step.isManualOnly -> Color.White.copy(alpha = 0.5f)
+                        else -> highlightColor
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = step.subtitle,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+            )
         }
     }
 }

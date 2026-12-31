@@ -5,17 +5,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -190,40 +193,23 @@ fun ControlScreen(
                 )
             }
 
-            // F6 2-Row 5-Tab Sub-Navigation Grid
-            Column(
+            // F6 Single-row horizontal scrollable 5-tab sub-navigation
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.panelBg, RoundedCornerShape(12.dp))
                     .border(1.dp, colors.panelBorder, RoundedCornerShape(12.dp))
-                    .padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(ControlSubTab.GENERAL, ControlSubTab.AGENTS, ControlSubTab.INTEGRATIONS).forEach { tab ->
-                        SubTabButton(
-                            label = tab.label,
-                            selected = activeSubTab == tab,
-                            onClick = { activeSubTab = tab },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(ControlSubTab.WORKFLOWS, ControlSubTab.ADVANCED).forEach { tab ->
-                        SubTabButton(
-                            label = tab.label,
-                            selected = activeSubTab == tab,
-                            onClick = { activeSubTab = tab },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                ControlSubTab.entries.forEach { tab ->
+                    SubTabButton(
+                        label = tab.label,
+                        selected = activeSubTab == tab,
+                        onClick = { activeSubTab = tab },
+                    )
                 }
             }
 
@@ -728,10 +714,6 @@ private fun PersonaAndVoice(
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     GlassPanel(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column {
-            Text("Active persona", style = WaifuType.CardTitle)
-            PersonaSwitcher(persona, onPersonaSelected)
-        }
         SettingSwitch(
             title = "Persona Lock",
             caption = "The assistant will never switch persona on its own. You still can.",
@@ -1070,7 +1052,7 @@ private fun AgentsAccordionSection(
     val colors = LocalWaifuColors.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WaifuPersona.entries.forEach { p ->
-            var expanded by remember(p.id) { mutableStateOf(p == active) }
+            var expanded by remember(p.id) { mutableStateOf(false) }
             val shape = RoundedCornerShape(12.dp)
             Column(
                 modifier = Modifier
@@ -1189,9 +1171,12 @@ private fun ServicesConnectionsSection(
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         services.forEachIndexed { idx, (name, connected, subtitle) ->
-            val dotColor = if (connected) Color(0xFF10B981) else Color(0xFFF43F5E)
-            val statusText = if (connected) "Connected" else "Disconnected"
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val dotColor = if (connected) Color(0xFF10B981) else Color(0xFF94A3B8)
+            val statusText = if (connected) "Connected" else "Not configured"
+            GlassPanel(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1199,7 +1184,7 @@ private fun ServicesConnectionsSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .background(colors.primary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
                             .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center,
@@ -1208,7 +1193,7 @@ private fun ServicesConnectionsSection(
                             imageVector = Icons.Rounded.Cloud,
                             contentDescription = null,
                             tint = colors.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -1228,7 +1213,7 @@ private fun ServicesConnectionsSection(
                     }
                     Row(
                         modifier = Modifier
-                            .border(1.dp, dotColor.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .border(1.dp, dotColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1244,20 +1229,23 @@ private fun ServicesConnectionsSection(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    TextButton(
                         onClick = if (idx == 0) onTestTurso else onOpenKeys,
                         enabled = if (idx == 0) tursoConfigured else true,
-                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                        Text("Test", maxLines = 1)
+                        Text("Test", fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                     }
-                    OutlinedButton(
+                    TextButton(
                         onClick = onOpenKeys,
-                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                        Text("Open", maxLines = 1)
+                        Text("Open", fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
