@@ -70,10 +70,15 @@ import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.service.HologramState
 import com.phoesai.waifuagent.service.OrbState
 import com.phoesai.waifuagent.ui.deriveAiDiagnostics
+import com.phoesai.waifuagent.ui.components.AICoreHeroCard
 import com.phoesai.waifuagent.ui.components.AICoreState
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
 import com.phoesai.waifuagent.ui.components.NewProjectDialog
+import com.phoesai.waifuagent.ui.components.TelemetrySnapshot
+import com.phoesai.waifuagent.ui.components.TelemetryStrip
 import com.phoesai.waifuagent.ui.components.TelegramPairingDialog
+import com.phoesai.waifuagent.ui.components.VoiceMatrixBar
+import com.phoesai.waifuagent.ui.components.VoiceMatrixState
 import com.phoesai.waifuagent.ui.components.WaifuSideDrawer
 import com.phoesai.waifuagent.ui.screens.AboutScreen
 import com.phoesai.waifuagent.ui.screens.AdvancedSettingsScreen
