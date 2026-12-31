@@ -951,6 +951,51 @@ class ChatController(
         }
     }
 
+    /** Runs a parsed EN/MY task command locally without calling any AI provider. */
+    private fun executeTaskCommandFastPath(
+        persona: WaifuPersona,
+        text: String,
+        command: TaskCommand,
+    ) {
+        val requestId = ++activeRequestId
+        settleHud()
+        lastErrorMissingKeys = false
+        isSending = true
+        hudState = AICoreState.EXECUTING
+        activeJob = scope.launch {
+            try {
+                addMessage(ChatMessage(role = MessageRole.USER, personaId = persona.id, text = text))
+                if (activeRequestId != requestId) return@launch
+                val notice = when (command) {
+                    is TaskCommand.Complete ->
+                        "Task fast-path recognized: mark **${command.target}** as completed. Open **ASSISTANT** to review."
+                    is TaskCommand.SetPriority ->
+                        "Task fast-path recognized: set **${command.target}** priority to **${command.priority}**. Open **ASSISTANT** to review."
+                    is TaskCommand.Reschedule ->
+                        "Task fast-path recognized: reschedule **${command.target}** to **${command.whenText}**. Open **ASSISTANT** to review."
+                    is TaskCommand.Delete ->
+                        "Safety gate (`P6`): deleting **${command.target}** requires explicit confirmation in **ASSISTANT**."
+                }
+                addMessage(
+                    ChatMessage(
+                        role = MessageRole.SYSTEM,
+                        personaId = persona.id,
+                        text = notice,
+                        isLocalNotice = true,
+                    ),
+                )
+                if (activeRequestId != requestId) return@launch
+                hudState = AICoreState.SUCCESS
+                scheduleIdleReset(requestId)
+            } finally {
+                if (activeRequestId == requestId) {
+                    isSending = false
+                    activeJob = null
+                }
+            }
+        }
+    }
+
     private companion object {
         const val MEMORY_CONTEXT_MAX_CHARS = 1_800
         const val SCREEN_NOTE =
