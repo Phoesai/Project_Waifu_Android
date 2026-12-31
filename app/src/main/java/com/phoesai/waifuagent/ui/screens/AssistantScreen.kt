@@ -146,6 +146,7 @@ private fun TasksSection(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var newTaskTitle by rememberSaveable { mutableStateOf("") }
     var newTaskPriority by rememberSaveable { mutableStateOf("MEDIUM") }
+    var newTaskPriorityMenuOpen by remember { mutableStateOf(false) }
     var newTaskDue by rememberSaveable { mutableStateOf("") }
     var expandedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -188,7 +189,8 @@ private fun TasksSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState())
+                .padding(end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             StatusCountPill(
@@ -270,9 +272,9 @@ private fun TasksSection(
             )
         }
 
-        // Quick-add task card
-        GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Quick-add task card with compact priority dropdown
+        GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = newTaskTitle,
                     onValueChange = { newTaskTitle = it },
@@ -289,6 +291,54 @@ private fun TasksSection(
                         unfocusedTextColor = WaifuPalette.TextPrimary,
                     ),
                 )
+                Box {
+                    val prioColor = priorityColor(newTaskPriority)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(prioColor.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                            .border(1.dp, prioColor.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .clickable { newTaskPriorityMenuOpen = true }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = newTaskPriority.take(3),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = prioColor,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = "Select priority",
+                            tint = prioColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = newTaskPriorityMenuOpen,
+                        onDismissRequest = { newTaskPriorityMenuOpen = false },
+                    ) {
+                        Priorities.forEach { prio ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = prio,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        color = priorityColor(prio),
+                                    )
+                                },
+                                onClick = {
+                                    newTaskPriority = prio
+                                    newTaskPriorityMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
                 IconButton(
                     modifier = Modifier.size(MinTouchTarget),
                     enabled = newTaskTitle.isNotBlank(),
@@ -314,14 +364,6 @@ private fun TasksSection(
                         contentDescription = "Add task",
                         tint = if (newTaskTitle.isNotBlank()) colors.primary else WaifuPalette.TextSecondary.copy(alpha = 0.4f),
                     )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Priorities.forEach { prio ->
-                    ChoiceChip(label = prio, selected = newTaskPriority == prio, onClick = { newTaskPriority = prio })
                 }
             }
         }
@@ -446,9 +488,9 @@ private fun StatusCountPill(
             .background(if (selected) accent else colors.panelBg, shape)
             .border(1.dp, if (selected) accent else colors.panelBorder, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = label,
