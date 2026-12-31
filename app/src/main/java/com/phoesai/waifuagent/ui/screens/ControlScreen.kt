@@ -97,6 +97,14 @@ import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import kotlinx.coroutines.launch
 
+private enum class ControlSubTab(val label: String) {
+    GENERAL("GENERAL"),
+    AGENTS("AGENTS"),
+    INTEGRATIONS("INTEGRATIONS"),
+    WORKFLOWS("WORKFLOWS"),
+    ADVANCED("ADVANCED"),
+}
+
 @Composable
 fun ControlScreen(
     settings: AppSettings,
@@ -116,6 +124,8 @@ fun ControlScreen(
     aiDiagnostics: AiDiagnosticsState = AiDiagnosticsState(),
 ) {
     val scope = rememberCoroutineScope()
+    val colors = LocalWaifuColors.current
+    var activeSubTab by rememberSaveable { mutableStateOf(ControlSubTab.GENERAL) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
     val tursoConfigured = secretStatuses[SecretId.TURSO_DB_URL] is SecretStatus.Saved &&
@@ -132,68 +142,160 @@ fun ControlScreen(
             },
         )
         ScreenColumn(Modifier.weight(1f)) {
-            SectionTitle("API KEYS (BYOK)")
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text(
-                    text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
-                        "readable. Used by Chat and Tools link summary (Gemini → Groq → OpenRouter). " +
-                        "No standalone ping button yet.",
-                    style = WaifuType.Caption,
-                    color = WaifuPalette.TextSecondary,
-                )
-                SecretId.AI_KEYS.forEach { id ->
-                    SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
+            // F6 Header Strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(colors.primary, CircleShape),
+                        )
+                        Text(
+                            text = "CONTROL MATRIX:",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            color = colors.inkMuted,
+                        )
+                    }
+                    Text(
+                        text = "MASTER CONTROL // ${activeSubTab.label}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
                 }
-                OpenRouterModelField(
-                    savedOverride = settings.openRouterModelOverride,
-                    onSave = { nextSlug -> onSettingsChange { it.copy(openRouterModelOverride = nextSlug) } },
+                Text(
+                    text = "LOCAL ACTIVE",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WaifuPalette.Success,
+                    modifier = Modifier
+                        .border(1.dp, WaifuPalette.Success.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
 
-            SectionTitle("TURSO SYNC")
-            TursoSyncSection(
-                secretStatuses = secretStatuses,
-                secretStore = secretStore,
-                tursoConfigured = tursoConfigured,
-                syncState = syncUiState,
-                onError = { actionError = it },
-                onTest = { scope.launch { tursoSync.testConnection() } },
-                onSyncNow = {
-                    scope.launch {
-                        tursoSync.syncNow(fullPull = false)
-                        onSyncCompleted()
-                    }
-                },
-                onFullPull = {
-                    scope.launch {
-                        tursoSync.syncNow(fullPull = true)
-                        onSyncCompleted()
-                    }
-                },
-            )
-
-            SectionTitle("PERSONA & VOICE")
-            PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
-
-            SectionTitle("PERMISSIONS & SAFETY")
-            SafetySection(safetyPolicy, requester)
-
-            SectionTitle("XIAOMI / HYPEROS CHECKLIST")
-            HyperOsChecklist(persona = persona)
-
-            SectionTitle("DIAGNOSTICS")
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Inspect real runtime state for AI Router fallbacks, Turso sync phase, " +
-                        "Android Keystore flags (never raw keys), and live permissions.",
-                    style = WaifuType.Caption,
-                    color = WaifuPalette.TextSecondary,
-                )
-                OutlinedButton(
-                    onClick = { showDiagnostics = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+            // F6 2-Row 5-Tab Sub-Navigation Grid
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.panelBg, RoundedCornerShape(12.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(12.dp))
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("Open Diagnostics", maxLines = 1, softWrap = false)
+                    listOf(ControlSubTab.GENERAL, ControlSubTab.AGENTS, ControlSubTab.INTEGRATIONS).forEach { tab ->
+                        SubTabButton(
+                            label = tab.label,
+                            selected = activeSubTab == tab,
+                            onClick = { activeSubTab = tab },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(ControlSubTab.WORKFLOWS, ControlSubTab.ADVANCED).forEach { tab ->
+                        SubTabButton(
+                            label = tab.label,
+                            selected = activeSubTab == tab,
+                            onClick = { activeSubTab = tab },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            when (activeSubTab) {
+                ControlSubTab.GENERAL -> {
+                    MasterIdentityCard(persona = persona)
+                    DynamicThemeSwitcherCard(active = persona, onSelect = onPersonaSelected)
+                    SectionTitle("API KEYS (BYOK)")
+                    GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Text(
+                            text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
+                                "readable. Used by Chat and Tools link summary (Gemini → Groq → OpenRouter). " +
+                                "No standalone ping button yet.",
+                            style = WaifuType.Caption,
+                            color = WaifuPalette.TextSecondary,
+                        )
+                        SecretId.AI_KEYS.forEach { id ->
+                            SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
+                        }
+                        OpenRouterModelField(
+                            savedOverride = settings.openRouterModelOverride,
+                            onSave = { nextSlug -> onSettingsChange { it.copy(openRouterModelOverride = nextSlug) } },
+                        )
+                    }
+                }
+                ControlSubTab.AGENTS -> {
+                    SectionTitle("AGENT PERSONAS")
+                    AgentsAccordionSection(active = persona, onSelect = onPersonaSelected)
+                    SectionTitle("PERSONA & VOICE")
+                    PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
+                }
+                ControlSubTab.INTEGRATIONS -> {
+                    SectionTitle("TURSO SYNC")
+                    TursoSyncSection(
+                        secretStatuses = secretStatuses,
+                        secretStore = secretStore,
+                        tursoConfigured = tursoConfigured,
+                        syncState = syncUiState,
+                        onError = { actionError = it },
+                        onTest = { scope.launch { tursoSync.testConnection() } },
+                        onSyncNow = {
+                            scope.launch {
+                                tursoSync.syncNow(fullPull = false)
+                                onSyncCompleted()
+                            }
+                        },
+                        onFullPull = {
+                            scope.launch {
+                                tursoSync.syncNow(fullPull = true)
+                                onSyncCompleted()
+                            }
+                        },
+                    )
+                }
+                ControlSubTab.WORKFLOWS -> {
+                    SectionTitle("XIAOMI / HYPEROS CHECKLIST")
+                    HyperOsChecklist(persona = persona)
+                }
+                ControlSubTab.ADVANCED -> {
+                    SectionTitle("PERMISSIONS & SAFETY")
+                    SafetySection(safetyPolicy, requester)
+
+                    SectionTitle("DIAGNOSTICS")
+                    GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Inspect real runtime state for AI Router fallbacks, Turso sync phase, " +
+                                "Android Keystore flags (never raw keys), and live permissions.",
+                            style = WaifuType.Caption,
+                            color = WaifuPalette.TextSecondary,
+                        )
+                        OutlinedButton(
+                            onClick = { showDiagnostics = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                        ) {
+                            Text("Open Diagnostics", maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }
