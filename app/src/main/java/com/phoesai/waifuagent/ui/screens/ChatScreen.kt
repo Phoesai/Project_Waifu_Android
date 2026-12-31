@@ -1027,3 +1027,277 @@ private fun RibbonLink(icon: ImageVector, label: String, color: Color, onClick: 
         Text(text = label, style = WaifuType.Caption, color = color, maxLines = 1)
     }
 }
+
+@Composable
+private fun F7ReminderStrip(
+    title: String,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWaifuColors.current
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.panelBg, shape)
+            .border(1.dp, colors.emphasis.copy(alpha = 0.6f), shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.NotificationsActive,
+            contentDescription = null,
+            tint = colors.emphasis,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = "REMINDER",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.emphasis,
+            modifier = Modifier
+                .border(1.dp, colors.emphasis.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+        Text(
+            text = title,
+            style = WaifuType.Caption.withBurmeseLineHeight(title),
+            color = colors.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onUndo, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text("Undo", fontSize = 11.sp, color = colors.emphasis)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Dismiss reminder", tint = colors.inkMuted, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun IntelligentLinksCard(
+    enabled: Boolean,
+    onVaultClick: () -> Unit,
+    onAnalyze: (String) -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    var expanded by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    val tabs = listOf("LINK AI", "PDF / DOC", "SEARCH", "ACTIONS")
+    val presets = listOf("Summarize link", "Translate to Burmese", "Extract key points")
+    val cardShape = RoundedCornerShape(12.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.panelBg, cardShape)
+            .border(1.dp, colors.panelBorder, cardShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(colors.emphasis.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.emphasis.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.emphasis, modifier = Modifier.size(16.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "INTELLIGENT LINKS & SUMMARIES",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.emphasis,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Analyze URLs, docs, or quick web queries",
+                    style = WaifuType.Caption,
+                    fontSize = 10.sp,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "VAULT",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+                modifier = Modifier
+                    .border(1.dp, colors.primary.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .clickable(onClick = onVaultClick)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = colors.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        if (expanded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                tabs.forEachIndexed { idx, label ->
+                    val selected = idx == activeTab
+                    Text(
+                        text = label,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) colors.primary else colors.surface, RoundedCornerShape(8.dp))
+                            .clickable { activeTab = idx }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    enabled = enabled,
+                    singleLine = true,
+                    textStyle = WaifuType.Caption.withBurmeseLineHeight(query),
+                    placeholder = {
+                        Text(
+                            text = if (activeTab == 0) "Paste URL to analyze…" else "Enter query…",
+                            style = WaifuType.Caption,
+                            color = colors.inkMuted,
+                        )
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.panelBorder,
+                        focusedTextColor = colors.inkPrimary,
+                        unfocusedTextColor = colors.inkPrimary,
+                    ),
+                )
+                TextButton(
+                    enabled = enabled && query.isNotBlank(),
+                    onClick = {
+                        onAnalyze(query.trim())
+                        query = ""
+                    },
+                ) {
+                    Text(
+                        text = "ANALYZE",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (enabled && query.isNotBlank()) colors.primary else colors.inkMuted,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "TEST PRESETS:",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    color = colors.inkMuted,
+                )
+                presets.forEach { preset ->
+                    Text(
+                        text = preset,
+                        style = WaifuType.Caption,
+                        fontSize = 10.sp,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .border(1.dp, colors.panelBorder, RoundedCornerShape(999.dp))
+                            .clickable(enabled = enabled) { onAnalyze(preset) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreamHeaderBar(
+    hasMessages: Boolean,
+    onClearClick: () -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = ">_ SECURE NEURAL DIALOGUE STREAM",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "SELECT",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                color = colors.inkMuted,
+                modifier = Modifier
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+            if (hasMessages) {
+                IconButton(onClick = onClearClick, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Clear stream",
+                        tint = colors.inkMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
