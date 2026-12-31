@@ -827,3 +827,23 @@ private fun ActionProposalEntity.needsNotice(): Boolean = when (status) {
         setOf(WaifuTool.OPEN_APP, WaifuTool.DRAFT_CALL, WaifuTool.DRAFT_SMS)
     else -> false
 }
+
+/** Reads real Android battery level and charging state from [Intent.ACTION_BATTERY_CHANGED]. */
+private fun readBatteryInfo(context: Context): Pair<Int, Boolean> {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else 0
+    val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+        status == BatteryManager.BATTERY_STATUS_FULL
+    return percent.coerceIn(0, 100) to isCharging
+}
+
+/** Reads real JVM heap usage vs max heap in MB. */
+private fun readHeapInfo(): Pair<Long, Long> {
+    val rt = Runtime.getRuntime()
+    val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)
+    val maxMb = rt.maxMemory() / (1024L * 1024L)
+    return usedMb to maxMb
+}
