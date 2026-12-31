@@ -1171,9 +1171,12 @@ private fun ServicesConnectionsSection(
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         services.forEachIndexed { idx, (name, connected, subtitle) ->
-            val dotColor = if (connected) Color(0xFF10B981) else Color(0xFFF43F5E)
-            val statusText = if (connected) "Connected" else "Disconnected"
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val dotColor = if (connected) Color(0xFF10B981) else Color(0xFF94A3B8)
+            val statusText = if (connected) "Connected" else "Not configured"
+            GlassPanel(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1181,7 +1184,7 @@ private fun ServicesConnectionsSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .background(colors.primary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
                             .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center,
@@ -1190,7 +1193,7 @@ private fun ServicesConnectionsSection(
                             imageVector = Icons.Rounded.Cloud,
                             contentDescription = null,
                             tint = colors.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -1210,7 +1213,7 @@ private fun ServicesConnectionsSection(
                     }
                     Row(
                         modifier = Modifier
-                            .border(1.dp, dotColor.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .border(1.dp, dotColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1226,20 +1229,23 @@ private fun ServicesConnectionsSection(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    TextButton(
                         onClick = if (idx == 0) onTestTurso else onOpenKeys,
                         enabled = if (idx == 0) tursoConfigured else true,
-                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                        Text("Test", maxLines = 1)
+                        Text("Test", fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                     }
-                    OutlinedButton(
+                    TextButton(
                         onClick = onOpenKeys,
-                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                        Text("Open", maxLines = 1)
+                        Text("Open", fontFamily = FontFamily.Monospace, fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
