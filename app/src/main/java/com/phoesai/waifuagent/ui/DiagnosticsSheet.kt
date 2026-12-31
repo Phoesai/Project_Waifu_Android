@@ -416,7 +416,7 @@ fun DiagnosticsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = WaifuThemeTokens.MidnightSurface,
+        containerColor = LocalWaifuColors.current.surface,
         contentColor = WaifuPalette.TextPrimary,
     ) {
         Column(

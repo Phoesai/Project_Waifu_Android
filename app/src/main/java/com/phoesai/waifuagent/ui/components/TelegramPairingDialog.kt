@@ -83,7 +83,7 @@ fun TelegramPairingDialog(
             if (!errorMessage.isNullOrBlank()) {
                 Text(
                     text = errorMessage,
-                    color = WaifuThemeTokens.CrimsonPrimary,
+                    color = WaifuThemeTokens.DangerText,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                 )
@@ -158,10 +158,10 @@ fun TelegramPairingDialog(
                         .fillMaxWidth()
                         .height(42.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(WaifuThemeTokens.CrimsonPrimary.copy(alpha = 0.14f))
+                        .background(WaifuThemeTokens.Danger.copy(alpha = 0.14f))
                         .border(
                             1.dp,
-                            WaifuThemeTokens.CrimsonPrimary.copy(alpha = 0.5f),
+                            WaifuThemeTokens.Danger.copy(alpha = 0.5f),
                             RoundedCornerShape(14.dp),
                         )
                         .clickable(onClick = onDisconnect),
@@ -169,7 +169,7 @@ fun TelegramPairingDialog(
                 ) {
                     Text(
                         text = "Disconnect Telegram",
-                        color = WaifuThemeTokens.CrimsonPrimary,
+                        color = WaifuThemeTokens.DangerText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

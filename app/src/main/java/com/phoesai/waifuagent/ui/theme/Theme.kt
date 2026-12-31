@@ -25,19 +25,19 @@ import androidx.compose.ui.unit.sp
 
 private const val PERSONA_FADE_MS = 450
 
-/** Dark glass gradients from the spec, plus the accent their translucent border is drawn in. */
+/** Dark translucent glass gradients aligned with Project_Waifu (03) `src/index.css`. */
 enum class GlassTint(val top: Color, val bottom: Color, val border: Color) {
-    CYAN(Color(0xFF061A2A), Color(0xFF020E18), Color(0xFF00D3F2)),
-    GOLD(Color(0xFF261C06), Color(0xFF120D02), Color(0xFFE5B842)),
-    CRIMSON(Color(0xFF260812), Color(0xFF140309), Color(0xFFFF637E)),
-    STEEL(Color(0xFF141A24), Color(0xFF0A0E14), Color(0xFFCBD5E1)),
+    CYAN(Color(0xD905111D), Color(0xD9050B14), WaifuThemeTokens.AliceBorder),
+    GOLD(Color(0xD9261C06), Color(0xD9120D02), WaifuThemeTokens.AliceGoldGlow),
+    CRIMSON(Color(0xE022080F), Color(0xE0140508), WaifuThemeTokens.ZeroTwoBorder),
+    STEEL(Color(0xE6161B22), Color(0xE60D1117), WaifuThemeTokens.MikasaBorder),
 }
 
 object GlassTokens {
     val Radius = 18.dp
     val BorderWidth = 1.dp
     val Shape = RoundedCornerShape(Radius)
-    const val BORDER_ALPHA = 0.28f
+    const val BORDER_ALPHA = 0.35f
 }
 
 /** Colours that stay the same for every persona. */
@@ -45,17 +45,14 @@ object WaifuPalette {
     val TextPrimary = Color(0xFFE8F1FA)
     val TextSecondary = Color(0xFFA8B8CA)
     val Success = Color(0xFF10B981)
-    val Warning = Color(0xFFFBBF24)
+    val Warning = Color(0xFFE5B842)
     val Danger = Color(0xFFEF4444)
     val DangerText = Color(0xFFFCA5A5)
 }
 
 /**
  * Single font-family slot for UI and Myanmar copy.
- * `app/src/main/res/font/` currently contains only `.gitkeep` (no TTF files bundled yet),
- * so this intentionally defaults to [FontFamily.Default] to keep CI builds green.
- * Once `noto_sans_myanmar_{regular,medium,bold}.ttf` are placed in `res/font/`, replace this
- * with `FontFamily(Font(R.font.noto_sans_myanmar_regular), ...)`.
+ * Preserved untouched for Burmese typography compatibility.
  */
 val WaifuFontFamily: FontFamily = FontFamily.Default
 
@@ -153,9 +150,18 @@ fun TextStyle.withBurmeseLineHeight(text: String): TextStyle =
 class WaifuColors internal constructor(
     primary: State<Color>,
     secondary: State<Color>,
+    emphasis: State<Color>,
     glow: State<Color>,
+    glowSoft: State<Color>,
+    emphasisGlow: State<Color>,
     background: State<Color>,
     surface: State<Color>,
+    panelBg: State<Color>,
+    panelBorder: State<Color>,
+    inkPrimary: State<Color>,
+    inkMuted: State<Color>,
+    gridMajor: State<Color>,
+    gridFine: State<Color>,
     chipBg: State<Color>,
     chipText: State<Color>,
     chipBorder: State<Color>,
@@ -164,9 +170,18 @@ class WaifuColors internal constructor(
 ) {
     val primary by primary
     val secondary by secondary
+    val emphasis by emphasis
     val glow by glow
+    val glowSoft by glowSoft
+    val emphasisGlow by emphasisGlow
     val background by background
     val surface by surface
+    val panelBg by panelBg
+    val panelBorder by panelBorder
+    val inkPrimary by inkPrimary
+    val inkMuted by inkMuted
+    val gridMajor by gridMajor
+    val gridFine by gridFine
     val chipBg by chipBg
     val chipText by chipText
     val chipBorder by chipBorder
@@ -174,7 +189,7 @@ class WaifuColors internal constructor(
     /** Glass colours for a fixed [tint], or the active persona's own glass when it is null. */
     fun glassTop(tint: GlassTint?): Color = tint?.top ?: personaGlassTop.value
     fun glassBottom(tint: GlassTint?): Color = tint?.bottom ?: personaGlassBottom.value
-    fun glassBorder(tint: GlassTint?): Color = (tint?.border ?: chipBorder).copy(alpha = GlassTokens.BORDER_ALPHA)
+    fun glassBorder(tint: GlassTint?): Color = tint?.border ?: panelBorder
 }
 
 val LocalWaifuColors = staticCompositionLocalOf<WaifuColors> {
@@ -188,15 +203,13 @@ fun ProjectWaifuTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = rememberWaifuColors(persona)
-    // Material's scheme is a static local, so animating it would recompose everything on every
-    // frame of the fade. It switches at once; the visible surfaces fade through WaifuColors.
     MaterialTheme(
         colorScheme = remember(persona) { persona.toColorScheme() },
         typography = WaifuTypography,
     ) {
         CompositionLocalProvider(
             LocalWaifuColors provides colors,
-            LocalContentColor provides WaifuPalette.TextPrimary,
+            LocalContentColor provides colors.inkPrimary,
             content = content,
         )
     }
@@ -206,18 +219,65 @@ fun ProjectWaifuTheme(
 private fun rememberWaifuColors(persona: WaifuPersona): WaifuColors {
     val primary = fadeTo(persona.primaryAccent, "primary")
     val secondary = fadeTo(persona.secondaryAccent, "secondary")
+    val emphasis = fadeTo(persona.emphasis, "emphasis")
     val glow = fadeTo(persona.glow, "glow")
+    val glowSoft = fadeTo(persona.glowSoft, "glowSoft")
+    val emphasisGlow = fadeTo(persona.emphasisGlow, "emphasisGlow")
     val background = fadeTo(persona.bg, "background")
     val surface = fadeTo(persona.surface, "surface")
+    val panelBg = fadeTo(persona.panelBg, "panelBg")
+    val panelBorder = fadeTo(persona.panelBorder, "panelBorder")
+    val inkPrimary = fadeTo(persona.inkPrimary, "inkPrimary")
+    val inkMuted = fadeTo(persona.inkMuted, "inkMuted")
+    val gridMajor = fadeTo(persona.gridMajor, "gridMajor")
+    val gridFine = fadeTo(persona.gridFine, "gridFine")
     val chipBg = fadeTo(persona.chipBg, "chipBg")
     val chipText = fadeTo(persona.chipText, "chipText")
     val chipBorder = fadeTo(persona.chipBorder, "chipBorder")
     val glassTop = fadeTo(persona.glass.top, "glassTop")
     val glassBottom = fadeTo(persona.glass.bottom, "glassBottom")
     return remember(
-        primary, secondary, glow, background, surface, chipBg, chipText, chipBorder, glassTop, glassBottom,
+        primary,
+        secondary,
+        emphasis,
+        glow,
+        glowSoft,
+        emphasisGlow,
+        background,
+        surface,
+        panelBg,
+        panelBorder,
+        inkPrimary,
+        inkMuted,
+        gridMajor,
+        gridFine,
+        chipBg,
+        chipText,
+        chipBorder,
+        glassTop,
+        glassBottom,
     ) {
-        WaifuColors(primary, secondary, glow, background, surface, chipBg, chipText, chipBorder, glassTop, glassBottom)
+        WaifuColors(
+            primary = primary,
+            secondary = secondary,
+            emphasis = emphasis,
+            glow = glow,
+            glowSoft = glowSoft,
+            emphasisGlow = emphasisGlow,
+            background = background,
+            surface = surface,
+            panelBg = panelBg,
+            panelBorder = panelBorder,
+            inkPrimary = inkPrimary,
+            inkMuted = inkMuted,
+            gridMajor = gridMajor,
+            gridFine = gridFine,
+            chipBg = chipBg,
+            chipText = chipText,
+            chipBorder = chipBorder,
+            personaGlassTop = glassTop,
+            personaGlassBottom = glassBottom,
+        )
     }
 }
 
@@ -232,17 +292,17 @@ private fun WaifuPersona.toColorScheme(): ColorScheme = darkColorScheme(
     onPrimaryContainer = chipText,
     secondary = secondaryAccent,
     onSecondary = bg,
-    tertiary = glow,
+    tertiary = emphasis,
     onTertiary = bg,
     background = bg,
-    onBackground = WaifuPalette.TextPrimary,
+    onBackground = inkPrimary,
     surface = surface,
-    onSurface = WaifuPalette.TextPrimary,
+    onSurface = inkPrimary,
     surfaceVariant = chipBg,
-    onSurfaceVariant = WaifuPalette.TextSecondary,
-    surfaceContainerHigh = surface, // dialogs
-    surfaceContainerHighest = chipBg, // switch track when off
-    outline = WaifuPalette.TextSecondary.copy(alpha = 0.6f),
+    onSurfaceVariant = inkMuted,
+    surfaceContainerHigh = surface,
+    surfaceContainerHighest = chipBg,
+    outline = panelBorder,
     error = WaifuPalette.DangerText,
     onError = bg,
 )

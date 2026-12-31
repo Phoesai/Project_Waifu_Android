@@ -90,7 +90,7 @@ data class BrainGraphNode(
 /**
  * Interactive BRAIN Knowledge Graph & Node Search UI (Task F3.2).
  *
- * Matches the dark OLED cyber-grid aesthetic (`#05070D` + subtle cyan/gold rings)
+ * Matches the dark OLED cyber-grid aesthetic (persona-tinted dual-scale grid + subtle accent rings)
  * with honest empty/filtered states — never invents fake memory nodes or metrics.
  */
 @Composable
@@ -144,7 +144,7 @@ fun BrainGraphScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                            .background(LocalWaifuColors.current.panelBg)
                             .border(1.dp, WaifuThemeTokens.GlassBorderLight, RoundedCornerShape(10.dp)),
                     ) {
                         Icon(
@@ -163,7 +163,7 @@ fun BrainGraphScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (active) persona.primaryAccent.copy(alpha = 0.22f)
-                                else WaifuThemeTokens.MidnightSurfaceGlass,
+                                else LocalWaifuColors.current.panelBg,
                             )
                             .border(
                                 1.dp,
@@ -204,14 +204,14 @@ fun BrainGraphScreen(
                 BrainNodeCategory.entries.forEach { category ->
                     val active = selectedCategory == category
                     val accent = when (category) {
-                        BrainNodeCategory.DECISIONS -> WaifuThemeTokens.CrimsonPrimary
-                        BrainNodeCategory.PROJECTS -> WaifuThemeTokens.GoldHighlight
+                        BrainNodeCategory.DECISIONS -> WaifuThemeTokens.ZeroTwoPrimary
+                        BrainNodeCategory.PROJECTS -> WaifuThemeTokens.AliceEmphasis
                         else -> persona.primaryAccent
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) accent.copy(alpha = 0.24f) else WaifuThemeTokens.MidnightSurfaceGlass)
+                            .background(if (active) accent.copy(alpha = 0.24f) else LocalWaifuColors.current.panelBg)
                             .border(
                                 1.dp,
                                 if (active) accent else WaifuThemeTokens.GlassBorderLight,
@@ -256,8 +256,8 @@ fun BrainGraphScreen(
                     unfocusedBorderColor = colors.chipBorder.copy(alpha = 0.45f),
                     focusedTextColor = WaifuThemeTokens.InkPrimary,
                     unfocusedTextColor = WaifuThemeTokens.InkPrimary,
-                    focusedContainerColor = WaifuThemeTokens.MidnightSurfaceGlass,
-                    unfocusedContainerColor = WaifuThemeTokens.MidnightSurfaceGlass,
+                    focusedContainerColor = LocalWaifuColors.current.panelBg,
+                    unfocusedContainerColor = LocalWaifuColors.current.panelBg,
                 ),
                 shape = RoundedCornerShape(10.dp),
             )
@@ -303,7 +303,7 @@ fun BrainGraphScreen(
                             .align(Alignment.TopEnd)
                             .padding(10.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                            .background(LocalWaifuColors.current.panelBg)
                             .border(1.dp, colors.chipBorder.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -359,7 +359,7 @@ fun BrainGraphScreen(
                     )
                     QuickActionPill(
                         label = "+ DECISION",
-                        background = WaifuThemeTokens.CrimsonPrimary,
+                        background = WaifuThemeTokens.ZeroTwoPrimary,
                         textColor = Color.White,
                         onClick = onAddDecision,
                     )
@@ -428,8 +428,8 @@ private fun GraphCanvasView(
                     y = center.y + (node.yFraction - 0.5f) * size.height * 0.8f * zoom,
                 )
                 val color = when (node.category) {
-                    BrainNodeCategory.DECISIONS -> WaifuThemeTokens.CrimsonPrimary
-                    BrainNodeCategory.PROJECTS -> WaifuThemeTokens.GoldHighlight
+                    BrainNodeCategory.DECISIONS -> WaifuThemeTokens.ZeroTwoPrimary
+                    BrainNodeCategory.PROJECTS -> WaifuThemeTokens.AliceEmphasis
                     else -> accentColor
                 }
                 val isSelected = node.id == selectedNodeId
@@ -442,8 +442,8 @@ private fun GraphCanvasView(
         // Short title labels positioned right beneath each orbital node
         nodes.forEach { node ->
             val color = when (node.category) {
-                BrainNodeCategory.DECISIONS -> WaifuThemeTokens.CrimsonPrimary
-                BrainNodeCategory.PROJECTS -> WaifuThemeTokens.GoldHighlight
+                BrainNodeCategory.DECISIONS -> WaifuThemeTokens.ZeroTwoPrimary
+                BrainNodeCategory.PROJECTS -> WaifuThemeTokens.AliceEmphasis
                 else -> accentColor
             }
             val isSelected = node.id == selectedNodeId
@@ -456,7 +456,7 @@ private fun GraphCanvasView(
                     .offset(x = clampedX, y = clampedY)
                     .widthIn(max = 104.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                    .background(LocalWaifuColors.current.panelBg)
                     .border(
                         1.dp,
                         if (isSelected) color else color.copy(alpha = 0.4f),
@@ -487,7 +487,7 @@ private fun GraphCanvasView(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                        .background(LocalWaifuColors.current.panelBg)
                         .border(
                             1.dp,
                             if (node.id == selectedNodeId) accentColor else WaifuThemeTokens.GlassBorderLight,
@@ -519,7 +519,7 @@ private fun MatrixNodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(WaifuThemeTokens.MidnightSurfaceGlass)
+            .background(LocalWaifuColors.current.panelBg)
             .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
@@ -587,7 +587,7 @@ private fun QuickActionPill(
 }
 
 private fun nodeColor(category: BrainNodeCategory, persona: WaifuPersona): Color = when (category) {
-    BrainNodeCategory.DECISIONS -> WaifuThemeTokens.CrimsonPrimary
-    BrainNodeCategory.PROJECTS -> WaifuThemeTokens.GoldHighlight
+    BrainNodeCategory.DECISIONS -> WaifuThemeTokens.ZeroTwoPrimary
+    BrainNodeCategory.PROJECTS -> WaifuThemeTokens.AliceEmphasis
     else -> persona.primaryAccent
 }

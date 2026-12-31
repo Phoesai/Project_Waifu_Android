@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.liquidGlass
 
@@ -141,7 +142,7 @@ fun ScheduledTaskComposerScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (canSave) accent else WaifuThemeTokens.MidnightSurfaceGlass)
+                        .background(if (canSave) accent else LocalWaifuColors.current.panelBg)
                         .border(
                             1.dp,
                             if (canSave) accent else WaifuThemeTokens.GlassBorderLight,

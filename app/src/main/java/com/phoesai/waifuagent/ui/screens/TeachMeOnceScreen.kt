@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.liquidGlass
 
@@ -251,7 +252,7 @@ fun TeachMeOnceScreen(
                     .padding(top = 10.dp, bottom = 6.dp)
                     .height(50.dp)
                     .clip(RoundedCornerShape(25.dp))
-                    .background(if (canStart) accent else WaifuThemeTokens.MidnightSurfaceGlass)
+                    .background(if (canStart) accent else LocalWaifuColors.current.panelBg)
                     .border(
                         1.dp,
                         if (canStart) accent else WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.5f),

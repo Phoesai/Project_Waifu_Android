@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.liquidGlass
 
@@ -456,7 +457,7 @@ fun AiCallsDialScreen(
                         .weight(1f)
                         .height(50.dp)
                         .clip(RoundedCornerShape(25.dp))
-                        .background(if (canReview) accent else WaifuThemeTokens.MidnightSurfaceGlass)
+                        .background(if (canReview) accent else LocalWaifuColors.current.panelBg)
                         .border(
                             1.dp,
                             if (canReview) accent else WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.5f),
@@ -477,7 +478,7 @@ fun AiCallsDialScreen(
                     modifier = Modifier
                         .size(50.dp)
                         .clip(CircleShape)
-                        .background(WaifuThemeTokens.MidnightSurfaceGlass)
+                        .background(LocalWaifuColors.current.panelBg)
                         .border(1.dp, WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.5f), CircleShape),
                 ) {
                     Icon(
