@@ -866,3 +866,160 @@ private fun DecisionEditorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+@Composable
+private fun MemoryTierCountGrid(memories: List<MemoryRecordEntity>) {
+    val colors = LocalWaifuColors.current
+    val countsByLevel = remember(memories) {
+        (0..7).associateWith { lvl -> memories.count { it.level == lvl } }
+    }
+    GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "L0–L7 ROOM MEMORY TIERS",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.emphasis,
+            )
+            StatusChip(text = "${memories.size} TOTAL", tone = ChipTone.PERSONA)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0..7 step 2).forEach { startLevel ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(startLevel, startLevel + 1).forEach { lvl ->
+                        val count = countsByLevel[lvl] ?: 0
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(colors.surface, RoundedCornerShape(8.dp))
+                                .border(1.dp, if (lvl == 0) colors.emphasis.copy(alpha = 0.5f) else colors.panelBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "L$lvl",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (lvl == 0) colors.emphasis else colors.primary,
+                                )
+                                Text(
+                                    text = MemoryLevelNames.getOrElse(lvl) { "Memory" },
+                                    style = WaifuType.Caption,
+                                    fontSize = 9.sp,
+                                    color = colors.inkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = count.toString(),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentFileCabinetCard() {
+    val colors = LocalWaifuColors.current
+    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
+    var fileQuery by rememberSaveable { mutableStateOf("") }
+    GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "AGENT FILE CABINET // REAL STORAGE",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+                modifier = Modifier.weight(1f),
+            )
+            StatusChip(text = "LOCAL", tone = ChipTone.NEUTRAL)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("ALL", "LINKS", "REPORTS / SUMMARIES", "DOWNLOADS").forEach { tab ->
+                val selected = activeFilter == tab
+                Text(
+                    text = tab,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) colors.primary else colors.surface, RoundedCornerShape(999.dp))
+                        .clickable { activeFilter = tab }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        OutlinedTextField(
+            value = fileQuery,
+            onValueChange = { fileQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Filter files...", style = WaifuType.Caption, color = colors.inkMuted) },
+            textStyle = WaifuType.Caption.withBurmeseLineHeight(fileQuery),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.primary,
+                unfocusedBorderColor = colors.panelBorder,
+                focusedTextColor = colors.inkPrimary,
+                unfocusedTextColor = colors.inkPrimary,
+            ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(colors.surface, CircleShape)
+                    .border(1.dp, colors.panelBorder, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderOpen,
+                    contentDescription = null,
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = "No files stored in this category yet.",
+                style = WaifuType.Caption,
+                color = colors.inkMuted,
+            )
+        }
+    }
+}
