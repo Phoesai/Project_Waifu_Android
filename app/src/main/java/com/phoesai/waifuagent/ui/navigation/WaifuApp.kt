@@ -172,6 +172,61 @@ fun WaifuApp(
 
     val liveSttState by chatController.sttState.collectAsStateWithLifecycle()
     val liveTtsState by ttsManager.state.collectAsStateWithLifecycle()
+    val syncStateLabel = when {
+        syncUiState.isSyncing -> "SYNCING"
+        syncUiState.pendingCount > 0 -> "PENDING"
+        syncUiState.isConfigured -> "SYNCED"
+        else -> "OFFLINE"
+    }
+    val voiceMatrixState = when {
+        liveTtsState is TtsState.Unavailable -> VoiceMatrixState.NO_ENGINE
+        !settings.voiceOutputEnabled -> VoiceMatrixState.MUTED
+        else -> VoiceMatrixState.READY
+    }
+    var batteryInfo by remember { mutableStateOf(readBatteryInfo(appContext)) }
+    var heapInfo by remember { mutableStateOf(readHeapInfo()) }
+    LaunchedEffect(appContext) {
+        while (true) {
+            batteryInfo = readBatteryInfo(appContext)
+            heapInfo = readHeapInfo()
+            kotlinx.coroutines.delay(15_000L)
+        }
+    }
+    val savedAiKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
+    val telemetrySnapshot = TelemetrySnapshot(
+        batteryPercent = batteryInfo.first,
+        isCharging = batteryInfo.second,
+        heapUsedMb = heapInfo.first,
+        heapMaxMb = heapInfo.second,
+        syncLabel = when (syncStateLabel) {
+            "SYNCED" -> "OK"
+            "SYNCING" -> "SYNC"
+            "PENDING" -> "PEND"
+            else -> "OFF"
+        },
+        syncCaption = syncStateLabel,
+        syncProgress = when (syncStateLabel) {
+            "SYNCED" -> 1f
+            "SYNCING" -> 0.65f
+            "PENDING" -> 0.35f
+            else -> 0f
+        },
+        voiceLabel = when {
+            voiceMatrixState == VoiceMatrixState.READY && savedAiKeyCount > 0 -> "RDY"
+            savedAiKeyCount == 0 -> "KEY"
+            else -> "OFF"
+        },
+        voiceCaption = when {
+            voiceMatrixState == VoiceMatrixState.READY && savedAiKeyCount > 0 -> "READY"
+            savedAiKeyCount == 0 -> "NO KEY"
+            else -> "OFF"
+        },
+        voiceProgress = when {
+            voiceMatrixState == VoiceMatrixState.READY && savedAiKeyCount > 0 -> 1f
+            voiceMatrixState == VoiceMatrixState.READY -> 0.5f
+            else -> 0f
+        },
+    )
     val orbHologramState = when {
         liveSttState is SttState.Listening -> HologramState.LISTENING
         liveSttState is SttState.Transcribing -> HologramState.THINKING
