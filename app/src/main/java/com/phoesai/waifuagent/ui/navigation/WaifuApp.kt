@@ -186,10 +186,16 @@ fun WaifuApp(
         syncUiState.phase == SyncPhase.OK -> "SYNCED"
         else -> "OFFLINE"
     }
+    val activeVoiceAvailability = liveTtsAvailability[settings.voiceLanguage]
     val voiceMatrixState = when {
-        liveTtsAvailability[settings.voiceLanguage] is TtsAvailability.Unavailable -> VoiceMatrixState.NO_ENGINE
+        activeVoiceAvailability is TtsAvailability.Unavailable -> VoiceMatrixState.NO_ENGINE
+        activeVoiceAvailability is TtsAvailability.MissingVoiceData -> VoiceMatrixState.MISSING_VOICE
         !settings.autoSpeak -> VoiceMatrixState.MUTED
         else -> VoiceMatrixState.READY
+    }
+    val voiceStatusLabel = when (voiceMatrixState) {
+        VoiceMatrixState.MISSING_VOICE -> "NO ${settings.voiceLanguage.tag} VOICE"
+        else -> voiceMatrixState.pillLabel
     }
     var batteryInfo by remember { mutableStateOf(readBatteryInfo(appContext)) }
     var heapInfo by remember { mutableStateOf(readHeapInfo()) }
@@ -408,7 +414,7 @@ fun WaifuApp(
                             syncStateLabel = syncStateLabel,
                             batteryPercent = batteryInfo.first,
                             isCharging = batteryInfo.second,
-                            voiceStatusLabel = voiceMatrixState.pillLabel,
+                            voiceStatusLabel = voiceStatusLabel,
                         )
                     },
                     bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
@@ -446,7 +452,10 @@ fun WaifuApp(
                                                     onTapForVoice = { chatController.triggerVoiceFromAssist() },
                                                     orbSize = 112.dp,
                                                 )
-                                                VoiceMatrixBar(state = voiceMatrixState)
+                                                VoiceMatrixBar(
+                                                    state = voiceMatrixState,
+                                                    labelOverride = voiceStatusLabel,
+                                                )
                                                 TelemetryStrip(
                                                     snapshot = telemetrySnapshot,
                                                     onMemoryContextClick = { tab = AppTab.BRAIN },

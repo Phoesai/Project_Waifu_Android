@@ -3,6 +3,7 @@ package com.phoesai.waifuagent.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +92,7 @@ fun defaultHyperOsChecklistSteps(
     HyperOsChecklistStep(
         id = "usb_wireless_debugging",
         title = "USB / Wireless Debugging",
-        subtitle = "Developer options > USB debugging / Wireless debugging for ADB sideload & testing on Xiaomi Civi 2.",
+        subtitle = "Developer options > USB debugging / Wireless debugging for ADB sideload & testing on ${Build.MODEL.ifBlank { "this device" }}.",
         isCompleted = false,
         isManualOnly = true,
     ),

@@ -77,9 +77,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** All 8 core states from the spec. SPEAKING has no colour of its own: it follows the active persona. */
+/** All 8 core states from the spec. IDLE and SPEAKING follow the active persona theme accent. */
 enum class AICoreState(private val fixedColor: Color?) {
-    IDLE(Color(0xFF22D3EE)),
+    IDLE(null),
     LISTENING(WaifuThemeTokens.AlicePrimary),
     THINKING(Color(0xFFFBBF24)),
     SPEAKING(null),
