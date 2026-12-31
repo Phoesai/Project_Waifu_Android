@@ -393,6 +393,14 @@ fun WaifuApp(
                             secretStatuses = secretStatuses,
                             onPersonaSelected = selectPersona,
                             onMenuClick = { appScope.launch { drawerState.open() } },
+                            onVaultClick = {
+                                activeOverlay = null
+                                tab = AppTab.CONTROL
+                            },
+                            syncStateLabel = syncStateLabel,
+                            batteryPercent = batteryInfo.first,
+                            isCharging = batteryInfo.second,
+                            voiceStatusLabel = voiceMatrixState.pillLabel,
                         )
                     },
                     bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
@@ -408,7 +416,29 @@ fun WaifuApp(
                     ) {
                         tabStates.SaveableStateProvider(tab.name) {
                             when (tab) {
-                                AppTab.CHAT -> ChatScreen(
+                                AppTab.CHAT -> Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        AICoreHeroCard(
+                                            state = chatController.hudState,
+                                            persona = persona,
+                                            statusBadgeText = if (savedAiKeyCount > 0) "ONLINE" else "NO KEY",
+                                            onTapForVoice = { chatController.triggerVoiceFromAssist() },
+                                            orbSize = 112.dp,
+                                        )
+                                        VoiceMatrixBar(state = voiceMatrixState)
+                                        TelemetryStrip(
+                                            snapshot = telemetrySnapshot,
+                                            onMemoryContextClick = { tab = AppTab.BRAIN },
+                                        )
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ChatScreen(
                                     persona = persona,
                                     settings = settings,
                                     secretStatuses = secretStatuses,
