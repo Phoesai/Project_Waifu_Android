@@ -852,3 +852,279 @@ private fun HyperOsChecklist(persona: WaifuPersona) {
         persona = persona,
     )
 }
+
+@Composable
+private fun SubTabButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWaifuColors.current
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) colors.primary else Color.Transparent, shape)
+            .border(1.dp, if (selected) colors.primary else colors.panelBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun MasterIdentityCard(persona: WaifuPersona) {
+    val colors = LocalWaifuColors.current
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(persona.primaryAccent.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .border(1.dp, persona.primaryAccent, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = persona.primaryAccent,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "MASTER (OWNER)",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.inkPrimary,
+                )
+                Text(
+                    text = "Local Android Profile · Offline-first",
+                    style = WaifuType.Caption,
+                    color = colors.inkMuted,
+                )
+            }
+            StatusChip(text = "LOCAL", tone = ChipTone.PERSONA)
+        }
+        Text(
+            text = "Stored locally on this device in Room & SharedPreferences.",
+            style = WaifuType.Caption,
+            fontSize = 10.sp,
+            color = colors.inkMuted,
+        )
+    }
+}
+
+@Composable
+private fun DynamicThemeSwitcherCard(
+    active: WaifuPersona,
+    onSelect: (WaifuPersona) -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    SectionTitle("DYNAMIC UI THEME SWITCHER")
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = colors.emphasis,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "Tap a persona theme to update HUD colors live.",
+                style = WaifuType.Caption,
+                color = colors.inkMuted,
+            )
+        }
+        val previews = listOf(
+            Triple(
+                WaifuPersona.ALICE,
+                "Navy • Gold + Cyan",
+                listOf(WaifuThemeTokens.AliceBg, WaifuThemeTokens.AliceEmphasis, WaifuThemeTokens.AlicePrimary),
+            ),
+            Triple(
+                WaifuPersona.ZERO_TWO,
+                "Wine • Orange + Amber + Pink",
+                listOf(WaifuThemeTokens.ZeroTwoBg, WaifuThemeTokens.ZeroTwoPrimary, WaifuThemeTokens.ZeroTwoEmphasis, WaifuThemeTokens.ZeroTwoSecondary),
+            ),
+            Triple(
+                WaifuPersona.MIKASA,
+                "Slate • Steel + Ice",
+                listOf(WaifuThemeTokens.MikasaBg, WaifuThemeTokens.MikasaPrimary, WaifuThemeTokens.MikasaAccent, WaifuThemeTokens.MikasaEmphasis),
+            ),
+        )
+        previews.forEach { (p, subtitle, swatches) ->
+            val selected = p == active
+            val shape = RoundedCornerShape(10.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(colors.surface, shape)
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) colors.emphasis else colors.panelBorder,
+                        shape = shape,
+                    )
+                    .clickable { onSelect(p) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = p.themeName,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = WaifuType.Caption,
+                        fontSize = 10.sp,
+                        color = colors.inkMuted,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    swatches.forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .background(swatch, CircleShape)
+                                .border(0.5.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                        )
+                    }
+                    if (selected) {
+                        Text(
+                            text = "ACTIVE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF050B14),
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .background(colors.emphasis, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentsAccordionSection(
+    active: WaifuPersona,
+    onSelect: (WaifuPersona) -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WaifuPersona.entries.forEach { p ->
+            var expanded by remember(p.id) { mutableStateOf(p == active) }
+            val shape = RoundedCornerShape(12.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.panelBg, shape)
+                    .border(1.dp, if (p == active) p.primaryAccent else colors.panelBorder, shape)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(p.primaryAccent.copy(alpha = 0.16f), CircleShape)
+                            .border(1.5.dp, p.primaryAccent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = p.icon,
+                            contentDescription = p.displayName,
+                            tint = p.primaryAccent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = p.displayName,
+                            style = WaifuType.CardTitle,
+                            color = colors.inkPrimary,
+                        )
+                        Text(
+                            text = p.role,
+                            style = WaifuType.Caption,
+                            fontSize = 10.sp,
+                            color = colors.inkMuted,
+                        )
+                    }
+                    Text(
+                        text = "T=${p.temperature}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.primaryAccent,
+                        modifier = Modifier
+                            .border(1.dp, p.primaryAccent.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        tint = colors.inkMuted,
+                    )
+                }
+                if (expanded) {
+                    Text(
+                        text = p.systemPrompt,
+                        style = WaifuType.Caption,
+                        color = colors.inkMuted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusChip(text = p.callsign, tone = ChipTone.PERSONA)
+                        if (p != active) {
+                            TextButton(onClick = { onSelect(p) }) {
+                                Text("Activate ${p.displayName}", color = p.primaryAccent)
+                            }
+                        } else {
+                            StatusChip(text = "ACTIVE", tone = ChipTone.SUCCESS)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
