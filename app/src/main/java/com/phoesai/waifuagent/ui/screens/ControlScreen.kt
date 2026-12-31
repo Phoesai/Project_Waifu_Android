@@ -1052,7 +1052,7 @@ private fun AgentsAccordionSection(
     val colors = LocalWaifuColors.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WaifuPersona.entries.forEach { p ->
-            var expanded by remember(p.id) { mutableStateOf(p == active) }
+            var expanded by remember(p.id) { mutableStateOf(false) }
             val shape = RoundedCornerShape(12.dp)
             Column(
                 modifier = Modifier
