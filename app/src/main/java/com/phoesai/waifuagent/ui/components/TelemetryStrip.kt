@@ -39,8 +39,8 @@ import com.phoesai.waifuagent.ui.theme.WaifuType
  * No fake latencies, `SYNC 99.8%`, or simulated temperatures.
  */
 data class TelemetrySnapshot(
-    val batteryPercent: Int,
-    val isCharging: Boolean,
+    val savedAiKeys: Int,
+    val totalAiKeys: Int,
     val heapUsedMb: Long,
     val heapMaxMb: Long,
     val syncLabel: String,
