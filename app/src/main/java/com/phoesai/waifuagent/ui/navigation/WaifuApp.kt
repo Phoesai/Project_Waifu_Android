@@ -452,17 +452,19 @@ fun WaifuApp(
                                         val only = pendingProposals.singleOrNull()
                                         if (only != null) activeApprovalId = only.id else tab = AppTab.TOOLS
                                     },
-                                    onClearChat = {
-                                        requester.request(
-                                            tool = WaifuTool.CLEAR_CHAT,
-                                            title = "Clear the whole chat",
-                                            description = "Deletes all messages of all personas and their copied images. " +
-                                                "This cannot be undone.",
-                                            payload = "{}",
-                                        )
-                                    },
-                                )
-                                AppTab.ASSISTANT -> AssistantScreen(
+                                                onClearChat = {
+                                                    requester.request(
+                                                        tool = WaifuTool.CLEAR_CHAT,
+                                                        title = "Clear the whole chat",
+                                                        description = "Deletes all messages of all personas and their copied images. " +
+                                                            "This cannot be undone.",
+                                                        payload = "{}",
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                    AppTab.ASSISTANT -> AssistantScreen(
                                     repository = repository,
                                     reminderScheduler = reminderScheduler,
                                     settings = settings,
