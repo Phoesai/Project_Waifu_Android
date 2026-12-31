@@ -52,6 +52,15 @@ class AiRouter(
         taskWaitBudgetMs = 30_000L,
     ),
 ) {
+    private val _rateLimitCooldowns = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** Observable snapshot of active rate-limit cooldowns (key -> remaining ms) for F10 UI. */
+    val rateLimitCooldowns: StateFlow<Map<String, Long>> = _rateLimitCooldowns.asStateFlow()
+
+    /** Refreshes [rateLimitCooldowns] from [rateLimitGovernor] (e.g. from a UI ticker). */
+    fun refreshRateLimitCooldowns() {
+        _rateLimitCooldowns.value = rateLimitGovernor.snapshot()
+    }
+
     suspend fun send(
         persona: WaifuPersona,
         settings: AppSettings,
@@ -67,8 +76,30 @@ class AiRouter(
         var configuredCount = 0
         var providerAttemptIndex = 0
 
-        val systemPrompt = buildSystemPrompt(persona, settings, memoryContext, pendingTasksContext)
-        val trimmedHistory = trimContext(history, MAX_HISTORY_MESSAGES)
+        val rawSystemPrompt = buildSystemPrompt(persona, settings, memoryContext, pendingTasksContext)
+        val filteredHistory = trimContext(history, MAX_HISTORY_MESSAGES)
+        val assembled = ContextBudgetAssembler.assemble(
+            baseSystemPrompt = rawSystemPrompt,
+            history = filteredHistory.map { msg ->
+                ContextMessage(
+                    role = if (msg.role == MessageRole.ASSISTANT) "assistant" else "user",
+                    content = msg.text,
+                )
+            },
+            config = ContextBudgetConfig(
+                systemBudgetChars = ContextBudgetAssembler.DEFAULT_SYSTEM_BUDGET_CHARS,
+                promptBudgetChars = ContextBudgetAssembler.DEFAULT_PROMPT_BUDGET_CHARS,
+                maxHistoryMessages = MAX_HISTORY_MESSAGES,
+            ),
+        )
+        val systemPrompt = assembled.systemPrompt
+        val trimmedHistory = assembled.history.map { msg ->
+            ChatMessage(
+                role = if (msg.role == "assistant") MessageRole.ASSISTANT else MessageRole.USER,
+                personaId = persona.id,
+                text = msg.content,
+            )
+        }
 
         for ((providerIndex, provider) in AiProvider.FALLBACK_ORDER.withIndex()) {
             val model = resolveModel(provider, openRouterModelOverride)
