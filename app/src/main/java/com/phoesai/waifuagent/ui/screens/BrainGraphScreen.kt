@@ -400,6 +400,25 @@ private fun GraphCanvasView(
                 )
             }
 
+            // Thin radial links from central CORE hub to each node
+            nodes.forEach { node ->
+                val pos = Offset(
+                    x = center.x + (node.xFraction - 0.5f) * size.width * 0.8f * zoom,
+                    y = center.y + (node.yFraction - 0.5f) * size.height * 0.8f * zoom,
+                )
+                drawLine(
+                    color = accentColor.copy(alpha = 0.18f),
+                    start = center,
+                    end = pos,
+                    strokeWidth = 0.8.dp.toPx(),
+                )
+            }
+
+            // Central CORE hub node
+            drawCircle(color = accentColor.copy(alpha = 0.20f), radius = 22.dp.toPx(), center = center)
+            drawCircle(color = accentColor, radius = 14.dp.toPx(), center = center, style = Stroke(width = 1.8.dp.toPx()))
+            drawCircle(color = accentColor, radius = 4.dp.toPx(), center = center)
+
             // Edges between linked nodes
             nodes.forEach { source ->
                 val start = Offset(
