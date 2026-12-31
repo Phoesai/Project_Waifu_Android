@@ -488,9 +488,9 @@ private fun StatusCountPill(
             .background(if (selected) accent else colors.panelBg, shape)
             .border(1.dp, if (selected) accent else colors.panelBorder, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = label,
