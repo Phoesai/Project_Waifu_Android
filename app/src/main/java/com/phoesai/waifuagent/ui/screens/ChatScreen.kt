@@ -794,6 +794,28 @@ private fun ChatBubble(
                                     )
                                 }
                             }
+                            IconButton(
+                                onClick = { feedback = if (feedback == 1) null else 1 },
+                                modifier = Modifier.size(MinTouchTarget),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ThumbUp,
+                                    contentDescription = "Helpful reply",
+                                    tint = if (feedback == 1) msgPersona.primaryAccent else WaifuPalette.TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { feedback = if (feedback == -1) null else -1 },
+                                modifier = Modifier.size(MinTouchTarget),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ThumbDown,
+                                    contentDescription = "Needs improvement",
+                                    tint = if (feedback == -1) WaifuPalette.DangerText else WaifuPalette.TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }
