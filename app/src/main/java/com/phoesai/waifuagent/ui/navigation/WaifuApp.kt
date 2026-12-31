@@ -1,8 +1,14 @@
 package com.phoesai.waifuagent.ui.navigation
 
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -11,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -53,20 +60,27 @@ import com.phoesai.waifuagent.data.security.SecretStatus
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
+import com.phoesai.waifuagent.data.sync.SyncPhase
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.tools.ToolRunner
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.SttState
+import com.phoesai.waifuagent.data.voice.TtsAvailability
 import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.data.voice.TtsState
 import com.phoesai.waifuagent.service.FloatingOrbService
 import com.phoesai.waifuagent.service.HologramState
 import com.phoesai.waifuagent.service.OrbState
 import com.phoesai.waifuagent.ui.deriveAiDiagnostics
+import com.phoesai.waifuagent.ui.components.AICoreHeroCard
 import com.phoesai.waifuagent.ui.components.AICoreState
 import com.phoesai.waifuagent.ui.components.ApprovalOverlay
 import com.phoesai.waifuagent.ui.components.NewProjectDialog
+import com.phoesai.waifuagent.ui.components.TelemetrySnapshot
+import com.phoesai.waifuagent.ui.components.TelemetryStrip
 import com.phoesai.waifuagent.ui.components.TelegramPairingDialog
+import com.phoesai.waifuagent.ui.components.VoiceMatrixBar
+import com.phoesai.waifuagent.ui.components.VoiceMatrixState
 import com.phoesai.waifuagent.ui.components.WaifuSideDrawer
 import com.phoesai.waifuagent.ui.screens.AboutScreen
 import com.phoesai.waifuagent.ui.screens.AdvancedSettingsScreen
@@ -160,6 +174,62 @@ fun WaifuApp(
 
     val liveSttState by chatController.sttState.collectAsStateWithLifecycle()
     val liveTtsState by ttsManager.state.collectAsStateWithLifecycle()
+    val liveTtsAvailability by ttsManager.availability.collectAsStateWithLifecycle()
+    val syncStateLabel = when {
+        syncUiState.phase == SyncPhase.SYNCING -> "SYNCING"
+        syncUiState.pendingChanges > 0 || syncUiState.phase == SyncPhase.PENDING -> "PENDING"
+        syncUiState.phase == SyncPhase.OK -> "SYNCED"
+        else -> "OFFLINE"
+    }
+    val voiceMatrixState = when {
+        liveTtsAvailability[settings.voiceLanguage] is TtsAvailability.Unavailable -> VoiceMatrixState.NO_ENGINE
+        !settings.autoSpeak -> VoiceMatrixState.MUTED
+        else -> VoiceMatrixState.READY
+    }
+    var batteryInfo by remember { mutableStateOf(readBatteryInfo(appContext)) }
+    var heapInfo by remember { mutableStateOf(readHeapInfo()) }
+    LaunchedEffect(appContext) {
+        while (true) {
+            batteryInfo = readBatteryInfo(appContext)
+            heapInfo = readHeapInfo()
+            kotlinx.coroutines.delay(15_000L)
+        }
+    }
+    val savedAiKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
+    val telemetrySnapshot = TelemetrySnapshot(
+        batteryPercent = batteryInfo.first,
+        isCharging = batteryInfo.second,
+        heapUsedMb = heapInfo.first,
+        heapMaxMb = heapInfo.second,
+        syncLabel = when (syncStateLabel) {
+            "SYNCED" -> "OK"
+            "SYNCING" -> "SYNC"
+            "PENDING" -> "PEND"
+            else -> "OFF"
+        },
+        syncCaption = syncStateLabel,
+        syncProgress = when (syncStateLabel) {
+            "SYNCED" -> 1f
+            "SYNCING" -> 0.65f
+            "PENDING" -> 0.35f
+            else -> 0f
+        },
+        voiceLabel = when {
+            voiceMatrixState == VoiceMatrixState.READY && savedAiKeyCount > 0 -> "RDY"
+            savedAiKeyCount == 0 -> "KEY"
+            else -> "OFF"
+        },
+        voiceCaption = when {
+            voiceMatrixState == VoiceMatrixState.READY && savedAiKeyCount > 0 -> "READY"
+            savedAiKeyCount == 0 -> "NO KEY"
+            else -> "OFF"
+        },
+        voiceProgress = when {
+            voiceMatrixState == VoiceMatrixState.READY && savedAiKeyCount > 0 -> 1f
+            voiceMatrixState == VoiceMatrixState.READY -> 0.5f
+            else -> 0f
+        },
+    )
     val orbHologramState = when {
         liveSttState is SttState.Listening -> HologramState.LISTENING
         liveSttState is SttState.Transcribing -> HologramState.THINKING
@@ -326,6 +396,14 @@ fun WaifuApp(
                             secretStatuses = secretStatuses,
                             onPersonaSelected = selectPersona,
                             onMenuClick = { appScope.launch { drawerState.open() } },
+                            onVaultClick = {
+                                activeOverlay = null
+                                tab = AppTab.CONTROL
+                            },
+                            syncStateLabel = syncStateLabel,
+                            batteryPercent = batteryInfo.first,
+                            isCharging = batteryInfo.second,
+                            voiceStatusLabel = voiceMatrixState.pillLabel,
                         )
                     },
                     bottomBar = { WaifuBottomBar(tab, onSelect = { tab = it }) },
@@ -341,7 +419,29 @@ fun WaifuApp(
                     ) {
                         tabStates.SaveableStateProvider(tab.name) {
                             when (tab) {
-                                AppTab.CHAT -> ChatScreen(
+                                AppTab.CHAT -> Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        AICoreHeroCard(
+                                            state = chatController.hudState,
+                                            persona = persona,
+                                            statusBadgeText = if (savedAiKeyCount > 0) "ONLINE" else "NO KEY",
+                                            onTapForVoice = { chatController.triggerVoiceFromAssist() },
+                                            orbSize = 112.dp,
+                                        )
+                                        VoiceMatrixBar(state = voiceMatrixState)
+                                        TelemetryStrip(
+                                            snapshot = telemetrySnapshot,
+                                            onMemoryContextClick = { tab = AppTab.BRAIN },
+                                        )
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ChatScreen(
                                     persona = persona,
                                     settings = settings,
                                     secretStatuses = secretStatuses,
@@ -355,17 +455,19 @@ fun WaifuApp(
                                         val only = pendingProposals.singleOrNull()
                                         if (only != null) activeApprovalId = only.id else tab = AppTab.TOOLS
                                     },
-                                    onClearChat = {
-                                        requester.request(
-                                            tool = WaifuTool.CLEAR_CHAT,
-                                            title = "Clear the whole chat",
-                                            description = "Deletes all messages of all personas and their copied images. " +
-                                                "This cannot be undone.",
-                                            payload = "{}",
-                                        )
-                                    },
-                                )
-                                AppTab.ASSISTANT -> AssistantScreen(
+                                                onClearChat = {
+                                                    requester.request(
+                                                        tool = WaifuTool.CLEAR_CHAT,
+                                                        title = "Clear the whole chat",
+                                                        description = "Deletes all messages of all personas and their copied images. " +
+                                                            "This cannot be undone.",
+                                                        payload = "{}",
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                    AppTab.ASSISTANT -> AssistantScreen(
                                     repository = repository,
                                     reminderScheduler = reminderScheduler,
                                     settings = settings,
@@ -727,4 +829,24 @@ private fun ActionProposalEntity.needsNotice(): Boolean = when (status) {
     ProposalStatus.SUCCESS.name -> WaifuTool.fromId(toolId) !in
         setOf(WaifuTool.OPEN_APP, WaifuTool.DRAFT_CALL, WaifuTool.DRAFT_SMS)
     else -> false
+}
+
+/** Reads real Android battery level and charging state from [Intent.ACTION_BATTERY_CHANGED]. */
+private fun readBatteryInfo(context: Context): Pair<Int, Boolean> {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else 0
+    val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+        status == BatteryManager.BATTERY_STATUS_FULL
+    return percent.coerceIn(0, 100) to isCharging
+}
+
+/** Reads real JVM heap usage vs max heap in MB. */
+private fun readHeapInfo(): Pair<Long, Long> {
+    val rt = Runtime.getRuntime()
+    val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)
+    val maxMb = rt.maxMemory() / (1024L * 1024L)
+    return usedMb to maxMb
 }

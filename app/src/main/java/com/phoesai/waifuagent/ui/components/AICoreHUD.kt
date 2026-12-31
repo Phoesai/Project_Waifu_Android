@@ -1,12 +1,26 @@
 package com.phoesai.waifuagent.ui.components
 
-import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +35,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,12 +54,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.service.FloatingCubeHudState
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.WaifuShapes
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.WaifuType
+import kotlinx.coroutines.flow.collectLatest
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -52,7 +76,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import kotlinx.coroutines.flow.collectLatest
 
 /** All 8 core states from the spec. SPEAKING has no colour of its own: it follows the active persona. */
 enum class AICoreState(private val fixedColor: Color?) {
@@ -97,6 +120,194 @@ private const val MIN_FRAME_NANOS = 10_000_000L
 private const val CLOCK_WRAP_SECONDS = 600f
 
 private val WaveformHeight = 44.dp
+
+/**
+ * F3 Hero Hologram Card wrapping [AICoreHUD] inside a chamfered `techBox(16.dp)` frame with
+ * corner L-bracket ticks, slanted `techTag(8.dp)` persona ribbon, honest status pill,
+ * `TAP FOR VOICE` button, and 3-dot status strip.
+ */
+@Composable
+fun AICoreHeroCard(
+    state: AICoreState,
+    persona: WaifuPersona,
+    statusBadgeText: String = "ONLINE",
+    onTapForVoice: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    orbSize: Dp = 156.dp,
+) {
+    val colors = LocalWaifuColors.current
+    val frameShape = WaifuShapes.techBox(16.dp)
+    val ribbonShape = WaifuShapes.techTag(8.dp)
+    val pillShape = RoundedCornerShape(999.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(frameShape)
+            .background(colors.panelBg, frameShape)
+            .border(1.dp, colors.panelBorder, frameShape)
+            .drawBehind {
+                // Corner L-bracket ticks in persona primary/emphasis
+                val stroke = 2.dp.toPx()
+                val len = 14.dp.toPx()
+                val inset = 6.dp.toPx()
+                val primary = persona.primaryAccent
+                val emphasis = colors.emphasis
+
+                // Top-left
+                drawLine(primary, Offset(inset, inset), Offset(inset + len, inset), stroke)
+                drawLine(primary, Offset(inset, inset), Offset(inset, inset + len), stroke)
+                // Top-right
+                drawLine(emphasis, Offset(size.width - inset, inset), Offset(size.width - inset - len, inset), stroke)
+                drawLine(emphasis, Offset(size.width - inset, inset), Offset(size.width - inset, inset + len), stroke)
+                // Bottom-left
+                drawLine(emphasis, Offset(inset, size.height - inset), Offset(inset + len, size.height - inset), stroke)
+                drawLine(emphasis, Offset(inset, size.height - inset), Offset(inset, size.height - inset - len), stroke)
+                // Bottom-right
+                drawLine(primary, Offset(size.width - inset, size.height - inset), Offset(size.width - inset - len, size.height - inset), stroke)
+                drawLine(primary, Offset(size.width - inset, size.height - inset), Offset(size.width - inset, size.height - inset - len), stroke)
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Top Row: slanted persona CORE ribbon + label + honest status pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(persona.primaryAccent, ribbonShape)
+                            .padding(horizontal = 12.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = "${persona.displayName.uppercase(Locale.US)} CORE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF050B14),
+                        )
+                    }
+                    Text(
+                        text = state.label,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        color = colors.inkMuted,
+                    )
+                }
+
+                Text(
+                    text = statusBadgeText.uppercase(Locale.US),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .border(1.dp, colors.primary.copy(alpha = 0.65f), pillShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+
+            // Center animated orb + waveform
+            AICoreHUD(state = state, persona = persona, orbSize = orbSize)
+
+            // TAP FOR VOICE pill button
+            if (onTapForVoice != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(pillShape)
+                        .background(persona.primaryAccent.copy(alpha = 0.14f), pillShape)
+                        .border(1.dp, persona.primaryAccent, pillShape)
+                        .clickable(onClick = onTapForVoice)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(persona.primaryAccent, CircleShape),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = "Tap for voice",
+                        tint = colors.inkPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "TAP FOR VOICE",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                    )
+                }
+            }
+
+            // 3-dot status strip
+            val stripText = when (state) {
+                AICoreState.IDLE -> "STANDBY MODE"
+                else -> state.label
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                repeat(3) { idx ->
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .background(
+                                if (idx == 1) persona.primaryAccent else colors.emphasis.copy(alpha = 0.7f),
+                                CircleShape,
+                            ),
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    text = stripText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    color = colors.inkMuted,
+                )
+            }
+
+            // Recessed dashed visualizer bar at bottom
+            val isActiveAudio = state == AICoreState.LISTENING || state == AICoreState.SPEAKING
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp),
+            ) {
+                val dashes = 28
+                val step = size.width / dashes
+                val y = size.height / 2f
+                for (i in 0 until dashes) {
+                    val alpha = if (isActiveAudio) 0.9f else 0.32f
+                    val color = if (i % 4 == 0) colors.emphasis else persona.primaryAccent
+                    drawLine(
+                        color = color.copy(alpha = alpha),
+                        start = Offset(i * step + 1f, y),
+                        end = Offset(i * step + step * 0.6f, y),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * Orbital core with a 17-bar symmetric waveform, drawn with plain Compose canvas calls.
