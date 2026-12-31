@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.WaifuGridBackdrop
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.liquidGlass
 
@@ -292,7 +293,7 @@ private fun InlineFilterDropdown(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (expanded) accent.copy(alpha = 0.16f) else WaifuThemeTokens.MidnightSurfaceGlass)
+                .background(if (expanded) accent.copy(alpha = 0.16f) else LocalWaifuColors.current.panelBg)
                 .border(
                     1.dp,
                     if (expanded) accent else WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.45f),
@@ -322,7 +323,7 @@ private fun InlineFilterDropdown(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.background(WaifuThemeTokens.MidnightSurface),
+            modifier = Modifier.background(LocalWaifuColors.current.surface),
         ) {
             options.forEach { option ->
                 val isSelected = option == selectedOption

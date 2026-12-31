@@ -426,7 +426,7 @@ fun WaifuSideDrawer(
                             .padding(9.dp)
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(WaifuThemeTokens.CrimsonPrimary),
+                            .background(LocalWaifuColors.current.primary),
                     )
                 }
             }

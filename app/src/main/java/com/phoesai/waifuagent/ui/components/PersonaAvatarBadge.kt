@@ -1,5 +1,6 @@
 package com.phoesai.waifuagent.ui.components
 
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -71,11 +72,11 @@ enum class AvatarRingState(val label: String) {
 
     fun primaryColor(persona: WaifuPersona): Color = when (this) {
         IDLE -> persona.primaryAccent
-        LISTENING -> Color(0xFF00F0FF)
+        LISTENING -> persona.glow
         TRANSCRIBING -> WaifuPalette.Warning
         THINKING -> WaifuPalette.Warning
         SPEAKING -> persona.primaryAccent
-        EXECUTING -> Color(0xFFF43F5E)
+        EXECUTING -> WaifuThemeTokens.ZeroTwoPrimary
         WAITING_APPROVAL -> WaifuPalette.Warning
         SUCCESS -> WaifuPalette.Success
         ERROR -> WaifuPalette.Danger

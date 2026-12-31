@@ -190,7 +190,7 @@ private fun ChannelStatusRow(
         ChannelUiStatus.CREDENTIALS_SAVED -> WaifuThemeTokens.Warning
         ChannelUiStatus.NOT_PAIRED -> WaifuThemeTokens.InkSecondary
         ChannelUiStatus.NOT_CONNECTED -> WaifuThemeTokens.InkMuted
-        ChannelUiStatus.FAILED -> WaifuThemeTokens.CrimsonPrimary
+        ChannelUiStatus.FAILED -> WaifuThemeTokens.Danger
     }
 
     Row(
@@ -231,7 +231,7 @@ private fun ChannelStatusRow(
             if (!item.errorDetail.isNullOrBlank()) {
                 Text(
                     text = item.errorDetail,
-                    color = WaifuThemeTokens.CrimsonPrimary,
+                    color = WaifuThemeTokens.DangerText,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                 )

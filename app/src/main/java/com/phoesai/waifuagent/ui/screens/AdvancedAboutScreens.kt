@@ -148,17 +148,17 @@ fun AdvancedSettingsScreen(
             }
 
             // Maintenance section
-            SectionHeader(text = "MAINTENANCE", accent = WaifuThemeTokens.CrimsonPrimary)
+            SectionHeader(text = "MAINTENANCE", accent = WaifuThemeTokens.DangerText)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liquidGlass(accentColor = WaifuThemeTokens.CrimsonPrimary, cornerRadius = 16.dp),
+                    .liquidGlass(accentColor = WaifuThemeTokens.Danger, cornerRadius = 16.dp),
             ) {
                 AdvancedActionRow(
                     icon = Icons.Rounded.DeleteOutline,
                     title = "Clear temporary cache",
                     subtitle = "Removes cached files only. Your chats and keys stay intact.",
-                    accent = WaifuThemeTokens.CrimsonPrimary,
+                    accent = WaifuThemeTokens.DangerText,
                     onClick = onClearCacheClick,
                 )
             }

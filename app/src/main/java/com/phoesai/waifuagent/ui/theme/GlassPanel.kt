@@ -45,17 +45,33 @@ import androidx.compose.ui.unit.dp
 /** Smallest height for anything tappable. */
 val MinTouchTarget = 48.dp
 
-/** Dark glass fill with a translucent border; colours are read while drawing, so fades only redraw. */
+/**
+ * 135° diagonal translucent glass panel matching Project_Waifu (03) `src/index.css` with
+ * persona-tinted glowing borders. Colours are read while drawing, so fades only redraw.
+ */
 fun Modifier.glass(colors: WaifuColors, tint: GlassTint? = null): Modifier = drawWithCache {
     val radius = GlassTokens.Radius.toPx()
     val line = GlassTokens.BorderWidth.toPx()
-    val fill = Brush.verticalGradient(listOf(colors.glassTop(tint), colors.glassBottom(tint)))
-    val border = colors.glassBorder(tint)
+    val fill = Brush.linearGradient(
+        colors = listOf(colors.glassTop(tint), colors.glassBottom(tint)),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+    val borderColor = colors.glassBorder(tint)
+    val borderBrush = Brush.linearGradient(
+        colors = listOf(
+            borderColor.copy(alpha = (borderColor.alpha + 0.25f).coerceAtMost(0.85f)),
+            borderColor.copy(alpha = (borderColor.alpha * 0.65f).coerceAtLeast(0.18f)),
+            borderColor,
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
     val outline = Stroke(line)
     onDrawBehind {
         drawRoundRect(fill, cornerRadius = CornerRadius(radius))
         drawRoundRect(
-            color = border,
+            brush = borderBrush,
             topLeft = Offset(line / 2, line / 2),
             size = Size(size.width - line, size.height - line),
             cornerRadius = CornerRadius(radius - line / 2),
@@ -84,34 +100,25 @@ fun GlassPanel(
 }
 
 /**
- * Full-bleed persona background. It deliberately ignores insets so colour runs under the status and
- * gesture bars; whatever sits on top must keep itself inside the safe area.
+ * Full-bleed persona backdrop running the dual-scale 03 cyberpunk grid under the status and
+ * gesture bars; content sitting on top keeps itself inside the safe area.
  */
 @Composable
 fun WaifuBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val colors = LocalWaifuColors.current
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val fill = Brush.verticalGradient(listOf(colors.surface, colors.background))
-                onDrawBehind { drawRect(fill) }
-            },
-        content = content,
-    )
+    WaifuGridBackdrop(modifier = modifier, content = content)
 }
 
 enum class ChipTone { PERSONA, NEUTRAL, SUCCESS, WARNING, ERROR }
 
-/** Small read-only status label. Only show what the app has actually checked. */
+/** Small read-only status label framed in a chamfered HUD tech tag. Only show what the app has actually checked. */
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier, tone: ChipTone = ChipTone.NEUTRAL) {
     val colors = LocalWaifuColors.current
     val accent = when (tone) {
-        ChipTone.PERSONA -> colors.chipBorder
+        ChipTone.PERSONA -> colors.primary
         ChipTone.NEUTRAL -> WaifuPalette.TextSecondary
         ChipTone.SUCCESS -> WaifuPalette.Success
-        ChipTone.WARNING -> WaifuPalette.Warning
+        ChipTone.WARNING -> colors.emphasis
         ChipTone.ERROR -> WaifuPalette.Danger
     }
     val textColor = when (tone) {
@@ -119,6 +126,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier, tone: ChipTone = Chi
         ChipTone.ERROR -> WaifuPalette.DangerText
         else -> accent
     }
+    val tagShape = WaifuShapes.techTag(6.dp)
     Text(
         text = text,
         style = WaifuType.HudLabel,
@@ -126,8 +134,8 @@ fun StatusChip(text: String, modifier: Modifier = Modifier, tone: ChipTone = Chi
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .background(accent.copy(alpha = 0.12f), CircleShape)
-            .border(1.dp, accent.copy(alpha = 0.45f), CircleShape)
+            .background(accent.copy(alpha = 0.14f), tagShape)
+            .border(1.dp, accent.copy(alpha = 0.50f), tagShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
@@ -144,14 +152,14 @@ fun ChoiceChip(
 ) {
     val colors = LocalWaifuColors.current
     val interaction = remember { MutableInteractionSource() }
-    val content = if (selected) colors.chipText else WaifuPalette.TextSecondary
+    val content = if (selected) colors.chipText else colors.inkMuted
     Box(
         modifier = modifier
             .heightIn(min = MinTouchTarget)
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
-                indication = null, // drawn on the pill below instead of the larger tap area
+                indication = null,
                 role = Role.RadioButton,
                 onClick = onClick,
             ),
@@ -160,10 +168,10 @@ fun ChoiceChip(
         Row(
             modifier = Modifier
                 .clip(CircleShape)
-                .background(if (selected) colors.chipBg else Color.White.copy(alpha = 0.04f))
+                .background(if (selected) colors.chipBg else colors.panelBg.copy(alpha = 0.45f))
                 .border(
                     width = 1.dp,
-                    color = if (selected) colors.chipBorder else WaifuPalette.TextSecondary.copy(alpha = 0.35f),
+                    color = if (selected) colors.primary else colors.panelBorder.copy(alpha = 0.45f),
                     shape = CircleShape,
                 )
                 .indication(interaction, LocalIndication.current)
@@ -172,7 +180,7 @@ fun ChoiceChip(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+            if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) colors.primary else content, modifier = Modifier.size(16.dp))
             if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))
             Text(label, style = WaifuType.Caption, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

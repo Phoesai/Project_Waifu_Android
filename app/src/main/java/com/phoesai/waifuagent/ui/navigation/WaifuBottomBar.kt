@@ -1,6 +1,7 @@
 package com.phoesai.waifuagent.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,12 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
-import com.phoesai.waifuagent.ui.theme.WaifuPalette
+import com.phoesai.waifuagent.ui.theme.WaifuShapes
 import com.phoesai.waifuagent.ui.theme.WaifuType
 
-private val BarColor = Color(0xFF020712).copy(alpha = 0.95f)
-
-/** Fixed bottom bar. Its colour runs under the gesture area; its buttons stay above it. */
+/** Fixed bottom bar tinted by the active persona. Its colour runs under the gesture area; its buttons stay above it. */
 @Composable
 fun WaifuBottomBar(current: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalWaifuColors.current
@@ -45,9 +43,9 @@ fun WaifuBottomBar(current: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifi
             .fillMaxWidth()
             .drawBehind {
                 val line = 1.dp.toPx()
-                drawRect(BarColor)
+                drawRect(colors.surface.copy(alpha = 0.94f))
                 drawLine(
-                    color = colors.primary.copy(alpha = 0.35f),
+                    color = colors.panelBorder,
                     start = Offset(0f, line / 2),
                     end = Offset(size.width, line / 2),
                     strokeWidth = line,
@@ -66,7 +64,8 @@ fun WaifuBottomBar(current: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifi
 @Composable
 private fun TabButton(tab: AppTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = LocalWaifuColors.current
-    val content = if (selected) colors.chipText else WaifuPalette.TextSecondary
+    val content = if (selected) colors.chipText else colors.inkMuted
+    val indicatorShape = WaifuShapes.techTag(6.dp)
     Column(
         modifier = modifier
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -77,7 +76,11 @@ private fun TabButton(tab: AppTab, selected: Boolean, onClick: () -> Unit, modif
     ) {
         Box(
             modifier = Modifier
-                .background(if (selected) colors.chipBg else Color.Transparent, CircleShape)
+                .background(if (selected) colors.chipBg else Color.Transparent, indicatorShape)
+                .then(
+                    if (selected) Modifier.border(1.dp, colors.panelBorder, indicatorShape)
+                    else Modifier,
+                )
                 .padding(horizontal = 16.dp, vertical = 3.dp),
         ) {
             Icon(

@@ -50,9 +50,10 @@ fun WaifuHeader(
         modifier = modifier
             .fillMaxWidth()
             .drawBehind {
+                drawRect(colors.surface.copy(alpha = 0.72f))
                 val line = 1.dp.toPx()
                 val y = size.height - line / 2
-                drawLine(colors.primary.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), line)
+                drawLine(colors.panelBorder, Offset(0f, y), Offset(size.width, y), line)
             }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
@@ -79,7 +80,7 @@ fun WaifuHeader(
                 Text(
                     text = tab.subtitleFor(persona),
                     style = WaifuType.HudLabel,
-                    color = colors.secondary,
+                    color = colors.emphasis,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -1,5 +1,6 @@
 package com.phoesai.waifuagent.ui.components
 
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
@@ -56,10 +57,10 @@ import kotlinx.coroutines.flow.collectLatest
 /** All 8 core states from the spec. SPEAKING has no colour of its own: it follows the active persona. */
 enum class AICoreState(private val fixedColor: Color?) {
     IDLE(Color(0xFF22D3EE)),
-    LISTENING(Color(0xFF00F0FF)),
+    LISTENING(WaifuThemeTokens.AlicePrimary),
     THINKING(Color(0xFFFBBF24)),
     SPEAKING(null),
-    EXECUTING(Color(0xFFF43F5E)),
+    EXECUTING(WaifuThemeTokens.ZeroTwoPrimary),
     WAITING_APPROVAL(Color(0xFFFBBF24)),
     SUCCESS(Color(0xFF10B981)),
     ERROR(Color(0xFFEF4444));

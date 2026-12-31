@@ -78,7 +78,7 @@ private fun formatBytes(bytes: Long): String = when {
  * - Actions: `Export backup` (excludes Android Keystore secrets), `Import backup`,
  *   and `What is included`.
  * - Storage: Real measured breakdown (`Room DB`, `App Files`, `Cache`, and `Total`).
- * - Styled with `WaifuGridBackdrop` (`#05070D`) and `Modifier.liquidGlass(...)`.
+ * - Styled with `WaifuGridBackdrop` (persona-tinted dual-scale grid) and `Modifier.liquidGlass(...)`.
  */
 @Composable
 fun BackupDataScreen(
