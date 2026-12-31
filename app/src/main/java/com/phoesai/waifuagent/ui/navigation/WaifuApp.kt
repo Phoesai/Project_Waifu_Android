@@ -424,28 +424,36 @@ fun WaifuApp(
                     ) {
                         tabStates.SaveableStateProvider(tab.name) {
                             when (tab) {
-                                AppTab.CHAT -> Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
+                                AppTab.CHAT -> {
+                                    val showHeroDeck = chatController.messages.isEmpty() && !chatController.isSending
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        AICoreHeroCard(
-                                            state = chatController.hudState,
-                                            persona = persona,
-                                            statusBadgeText = if (savedAiKeyCount > 0) "ONLINE" else "NO KEY",
-                                            onTapForVoice = { chatController.triggerVoiceFromAssist() },
-                                            orbSize = 112.dp,
-                                        )
-                                        VoiceMatrixBar(state = voiceMatrixState)
-                                        TelemetryStrip(
-                                            snapshot = telemetrySnapshot,
-                                            onMemoryContextClick = { tab = AppTab.BRAIN },
-                                        )
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
+                                        AnimatedVisibility(
+                                            visible = showHeroDeck,
+                                            enter = expandVertically() + fadeIn(),
+                                            exit = shrinkVertically() + fadeOut(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                AICoreHeroCard(
+                                                    state = chatController.hudState,
+                                                    persona = persona,
+                                                    statusBadgeText = if (savedAiKeyCount > 0) "ONLINE" else "NO KEY",
+                                                    onTapForVoice = { chatController.triggerVoiceFromAssist() },
+                                                    orbSize = 112.dp,
+                                                )
+                                                VoiceMatrixBar(state = voiceMatrixState)
+                                                TelemetryStrip(
+                                                    snapshot = telemetrySnapshot,
+                                                    onMemoryContextClick = { tab = AppTab.BRAIN },
+                                                )
+                                            }
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
                                         ChatScreen(
                                     persona = persona,
                                     settings = settings,
