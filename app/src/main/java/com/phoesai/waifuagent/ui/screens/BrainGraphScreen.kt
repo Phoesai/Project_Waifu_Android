@@ -458,7 +458,25 @@ private fun GraphCanvasView(
             }
         }
 
-        // Short title labels positioned right beneath each orbital node
+        // Central CORE hub label
+        Box(
+            modifier = Modifier
+                .offset(x = (canvasWidth / 2f) - 22.dp, y = (canvasHeight / 2f) + 18.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(LocalWaifuColors.current.panelBg)
+                .border(1.dp, accentColor.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = "CORE",
+                color = accentColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            )
+        }
+
+        // Title labels positioned beneath each orbital node (2-line wrap to avoid truncation)
         nodes.forEach { node ->
             val color = when (node.category) {
                 BrainNodeCategory.DECISIONS -> WaifuThemeTokens.ZeroTwoPrimary
@@ -468,12 +486,12 @@ private fun GraphCanvasView(
             val isSelected = node.id == selectedNodeId
             val xDp = (canvasWidth / 2f) + (canvasWidth * 0.8f * zoom) * (node.xFraction - 0.5f)
             val yDp = (canvasHeight / 2f) + (canvasHeight * 0.8f * zoom) * (node.yFraction - 0.5f)
-            val clampedX = (xDp - 52.dp).coerceIn(8.dp, (canvasWidth - 112.dp).coerceAtLeast(8.dp))
-            val clampedY = (yDp + 18.dp).coerceIn(8.dp, (canvasHeight - 64.dp).coerceAtLeast(8.dp))
+            val clampedX = (xDp - 56.dp).coerceIn(8.dp, (canvasWidth - 120.dp).coerceAtLeast(8.dp))
+            val clampedY = (yDp + 18.dp).coerceIn(8.dp, (canvasHeight - 68.dp).coerceAtLeast(8.dp))
             Box(
                 modifier = Modifier
                     .offset(x = clampedX, y = clampedY)
-                    .widthIn(max = 104.dp)
+                    .widthIn(max = 112.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(LocalWaifuColors.current.panelBg)
                     .border(
@@ -488,7 +506,8 @@ private fun GraphCanvasView(
                     text = node.title,
                     color = WaifuThemeTokens.InkPrimary,
                     fontSize = 10.sp,
-                    maxLines = 1,
+                    lineHeight = 12.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -498,7 +517,7 @@ private fun GraphCanvasView(
         Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(start = 180.dp, end = 12.dp, bottom = 12.dp)
+                .padding(start = 172.dp, end = 12.dp, bottom = 12.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -513,17 +532,18 @@ private fun GraphCanvasView(
                             RoundedCornerShape(8.dp),
                         )
                         .clickable { onNodeSelect(node) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = node.title,
                         color = WaifuThemeTokens.InkPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            Spacer(Modifier.width(4.dp))
         }
     }
 }
