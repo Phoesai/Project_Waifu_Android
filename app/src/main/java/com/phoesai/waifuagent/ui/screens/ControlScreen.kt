@@ -1155,3 +1155,297 @@ private fun AgentsAccordionSection(
         }
     }
 }
+
+@Composable
+private fun ServicesConnectionsSection(
+    secretStatuses: Map<SecretId, SecretStatus>,
+    syncState: SyncUiState,
+    tursoConfigured: Boolean,
+    onTestTurso: () -> Unit,
+    onOpenKeys: () -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    val services = listOf(
+        Triple(
+            "Turso Cloud DB",
+            tursoConfigured && syncState.phase != SyncPhase.ERROR,
+            syncState.lastSyncAt?.let { "Last sync: $it" } ?: "Not synced yet",
+        ),
+        Triple(
+            "Gemini API",
+            secretStatuses[SecretId.GEMINI_API_KEY] is SecretStatus.Saved,
+            "Primary AI provider · Keystore BYOK",
+        ),
+        Triple(
+            "Groq API",
+            secretStatuses[SecretId.GROQ_API_KEY] is SecretStatus.Saved,
+            "Fast fallback provider · Keystore BYOK",
+        ),
+        Triple(
+            "OpenRouter API",
+            secretStatuses[SecretId.OPENROUTER_API_KEY] is SecretStatus.Saved,
+            "Free-tier fallback provider · Keystore BYOK",
+        ),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        services.forEachIndexed { idx, (name, connected, subtitle) ->
+            val dotColor = if (connected) Color(0xFF10B981) else Color(0xFFF43F5E)
+            val statusText = if (connected) "Connected" else "Disconnected"
+            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(colors.primary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                            .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Cloud,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = name.uppercase(),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.inkPrimary,
+                        )
+                        Text(
+                            text = subtitle,
+                            style = WaifuType.Caption,
+                            fontSize = 10.sp,
+                            color = colors.inkMuted,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .border(1.dp, dotColor.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(Modifier.size(6.dp).background(dotColor, CircleShape))
+                        Text(
+                            text = statusText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            color = dotColor,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = if (idx == 0) onTestTurso else onOpenKeys,
+                        enabled = if (idx == 0) tursoConfigured else true,
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Text("Test", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenKeys,
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Text("Open", maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsKpiAndChartSection(
+    secretStatuses: Map<SecretId, SecretStatus>,
+    syncState: SyncUiState,
+    activePersona: WaifuPersona,
+) {
+    val colors = LocalWaifuColors.current
+    val savedKeys = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
+    val kpis = listOf(
+        "AI KEYS" to "$savedKeys/${SecretId.AI_KEYS.size}",
+        "PENDING SYNC" to syncState.pendingChanges.toString(),
+        "PERSONA" to activePersona.displayName.uppercase(),
+        "SYNC PHASE" to syncState.phase.name,
+    )
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            kpis.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowItems.forEach { (label, value) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(colors.surface, RoundedCornerShape(8.dp))
+                                .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                color = colors.inkMuted,
+                            )
+                            Text(
+                                text = value,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val dayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val barValues = listOf(0.1f, 0.1f, 0.1f, 0.1f, 0.1f, 0.1f, if (syncState.pendingChanges > 0) 0.4f else 0.15f)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "7-DAY LOCAL ACTIVITY",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                color = colors.inkMuted,
+            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+            ) {
+                val count = barValues.size
+                val slotWidth = size.width / count
+                val barWidth = slotWidth * 0.5f
+                barValues.forEachIndexed { idx, ratio ->
+                    val barHeight = size.height * ratio.coerceIn(0.08f, 1f)
+                    val x = idx * slotWidth + (slotWidth - barWidth) / 2f
+                    val y = size.height - barHeight
+                    drawRoundRect(
+                        color = colors.primary.copy(alpha = if (ratio > 0.2f) 0.85f else 0.28f),
+                        topLeft = androidx.compose.ui.geometry.Offset(x, y),
+                        size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                dayLabels.forEach { day ->
+                    Text(
+                        text = day,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 8.sp,
+                        color = colors.inkMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalWorkflowsSection(
+    settings: AppSettings,
+    onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SettingSwitch(
+            title = "Auto-Speak Replies",
+            caption = "TRIGGER: New assistant reply while app is open",
+            checked = settings.autoSpeak,
+            onCheckedChange = { on -> onSettingsChange { it.copy(autoSpeak = on) } },
+        )
+        SettingSwitch(
+            title = "Persona Lock Guard",
+            caption = "TRIGGER: Prevents autonomous persona switching",
+            checked = settings.personaLocked,
+            onCheckedChange = { locked -> onSettingsChange { it.copy(personaLocked = locked) } },
+        )
+    }
+}
+
+@Composable
+private fun RateLimitGovernorPanel(
+    secretStatuses: Map<SecretId, SecretStatus>,
+) {
+    val colors = LocalWaifuColors.current
+    val providers = listOf(
+        Triple("Gemini", 1, secretStatuses[SecretId.GEMINI_API_KEY] is SecretStatus.Saved),
+        Triple("Groq", 2, secretStatuses[SecretId.GROQ_API_KEY] is SecretStatus.Saved),
+        Triple("OpenRouter", 3, secretStatuses[SecretId.OPENROUTER_API_KEY] is SecretStatus.Saved),
+    )
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Speed,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "FAILOVER PRIORITY & COOLDOWNS",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.inkPrimary,
+                )
+            }
+            StatusChip(text = "IDLE", tone = ChipTone.SUCCESS)
+        }
+        providers.forEach { (name, priority, configured) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "#$priority $name",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                    )
+                    Text(
+                        text = if (configured) "Ready · No active cooldown" else "Key missing in Vault",
+                        style = WaifuType.Caption,
+                        fontSize = 10.sp,
+                        color = if (configured) colors.inkMuted else WaifuPalette.Warning,
+                    )
+                }
+                StatusChip(
+                    text = if (configured) "READY" else "MISSING",
+                    tone = if (configured) ChipTone.SUCCESS else ChipTone.NEUTRAL,
+                )
+            }
+        }
+    }
+}
