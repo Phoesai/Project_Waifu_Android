@@ -92,7 +92,7 @@ fun defaultHyperOsChecklistSteps(
     HyperOsChecklistStep(
         id = "usb_wireless_debugging",
         title = "USB / Wireless Debugging",
-        subtitle = "Developer options > USB debugging / Wireless debugging for ADB sideload & testing on Xiaomi Civi 2.",
+        subtitle = "Developer options > USB debugging / Wireless debugging for ADB sideload & testing on ${Build.MODEL.ifBlank { "this device" }}.",
         isCompleted = false,
         isManualOnly = true,
     ),
