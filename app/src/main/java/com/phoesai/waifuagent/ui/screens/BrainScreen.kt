@@ -177,6 +177,7 @@ fun BrainScreen(
         var viewMode by rememberSaveable { mutableStateOf("MATRIX") }
         var activeTaxonomy by rememberSaveable { mutableStateOf("ALL") }
         var showHelp by remember { mutableStateOf(false) }
+        var showFilters by rememberSaveable { mutableStateOf(false) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
