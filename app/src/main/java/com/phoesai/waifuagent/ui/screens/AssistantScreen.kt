@@ -189,7 +189,8 @@ private fun TasksSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState())
+                .padding(end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             StatusCountPill(
