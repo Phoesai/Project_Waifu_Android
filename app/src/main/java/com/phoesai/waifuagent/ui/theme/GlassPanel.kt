@@ -60,9 +60,9 @@ fun Modifier.glass(colors: WaifuColors, tint: GlassTint? = null): Modifier = dra
     val borderColor = colors.glassBorder(tint)
     val borderBrush = Brush.linearGradient(
         colors = listOf(
-            borderColor.copy(alpha = (borderColor.alpha + 0.25f).coerceAtMost(0.85f)),
-            borderColor.copy(alpha = (borderColor.alpha * 0.65f).coerceAtLeast(0.18f)),
-            borderColor,
+            borderColor.copy(alpha = (borderColor.alpha * 0.55f).coerceAtMost(0.45f)),
+            borderColor.copy(alpha = (borderColor.alpha * 0.25f).coerceAtLeast(0.08f)),
+            borderColor.copy(alpha = (borderColor.alpha * 0.45f).coerceAtMost(0.35f)),
         ),
         start = Offset.Zero,
         end = Offset(size.width, size.height),
