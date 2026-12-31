@@ -29,6 +29,7 @@ import com.phoesai.waifuagent.ui.theme.WaifuType
 /** Honest Android voice engine readiness state shown in [VoiceMatrixBar]. */
 enum class VoiceMatrixState(val pillLabel: String) {
     READY("TTS READY"),
+    MISSING_VOICE("NO VOICE DATA"),
     NO_ENGINE("NO ENGINE"),
     MUTED("MUTED"),
 }
@@ -41,11 +42,14 @@ enum class VoiceMatrixState(val pillLabel: String) {
 fun VoiceMatrixBar(
     state: VoiceMatrixState,
     modifier: Modifier = Modifier,
+    labelOverride: String? = null,
 ) {
     val colors = LocalWaifuColors.current
     val pillColor = when (state) {
         VoiceMatrixState.READY -> colors.primary
-        VoiceMatrixState.NO_ENGINE -> colors.emphasis
+        VoiceMatrixState.MISSING_VOICE,
+        VoiceMatrixState.NO_ENGINE,
+        -> colors.emphasis
         VoiceMatrixState.MUTED -> colors.inkMuted
     }
     val shape = RoundedCornerShape(10.dp)
@@ -64,7 +68,9 @@ fun VoiceMatrixBar(
             Icon(
                 imageVector = when (state) {
                     VoiceMatrixState.READY -> Icons.Rounded.VolumeUp
-                    VoiceMatrixState.NO_ENGINE -> Icons.Rounded.GraphicEq
+                    VoiceMatrixState.MISSING_VOICE,
+                    VoiceMatrixState.NO_ENGINE,
+                    -> Icons.Rounded.GraphicEq
                     VoiceMatrixState.MUTED -> Icons.Rounded.VolumeOff
                 },
                 contentDescription = null,
@@ -90,7 +96,7 @@ fun VoiceMatrixBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(
-                text = state.pillLabel,
+                text = labelOverride ?: state.pillLabel,
                 style = WaifuType.HudLabel,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
