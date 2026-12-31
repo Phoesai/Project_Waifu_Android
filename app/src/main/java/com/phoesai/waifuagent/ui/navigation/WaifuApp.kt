@@ -202,8 +202,8 @@ fun WaifuApp(
     }
     val savedAiKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
     val telemetrySnapshot = TelemetrySnapshot(
-        batteryPercent = batteryInfo.first,
-        isCharging = batteryInfo.second,
+        savedAiKeys = savedAiKeyCount,
+        totalAiKeys = SecretId.AI_KEYS.size,
         heapUsedMb = heapInfo.first,
         heapMaxMb = heapInfo.second,
         syncLabel = when (syncStateLabel) {
