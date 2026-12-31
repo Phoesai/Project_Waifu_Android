@@ -1,8 +1,12 @@
 package com.phoesai.waifuagent.ui.screens
 
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,12 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
@@ -38,8 +48,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoesai.waifuagent.data.db.DecisionLogEntity
 import com.phoesai.waifuagent.data.db.KnowledgeObjectEntity
@@ -152,6 +167,111 @@ fun BrainScreen(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // F5 Top Toolbar Row: Help, GRAPH/MATRIX segmented toggle, Fullscreen icon
+        var viewMode by rememberSaveable { mutableStateOf("MATRIX") }
+        var activeTaxonomy by rememberSaveable { mutableStateOf("ALL") }
+        var showHelp by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(
+                onClick = { showHelp = !showHelp },
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(colors.panelBg, CircleShape)
+                    .border(1.dp, colors.panelBorder, CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.HelpOutline,
+                    contentDescription = "Brain help",
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .background(colors.panelBg, RoundedCornerShape(999.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(999.dp))
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf("GRAPH", "MATRIX").forEach { mode ->
+                    val selected = viewMode == mode
+                    Text(
+                        text = mode,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(999.dp))
+                            .clickable { viewMode = mode }
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = { viewMode = if (viewMode == "GRAPH") "MATRIX" else "GRAPH" },
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(colors.panelBg, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = "Toggle graph view",
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        if (showHelp) {
+            GlassPanel(contentPadding = PaddingValues(10.dp)) {
+                Text(
+                    text = "Offline-first Room SQLite vault (L0–L7). L0 invariants are read-only and never overwritten by Turso sync.",
+                    style = WaifuType.Caption,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+
+        // Taxonomy filter chips row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("ALL", "PROJECTS", "NOTES", "DOCS", "IDEAS", "DECISIONS").forEach { tag ->
+                val selected = activeTaxonomy == tag
+                val accent = if (tag == "PROJECTS") colors.emphasis else colors.primary
+                Text(
+                    text = tag,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) Color(0xFF050B14) else accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) accent else Color.Transparent, RoundedCornerShape(999.dp))
+                        .border(1.dp, if (selected) accent else colors.panelBorder, RoundedCornerShape(999.dp))
+                        .clickable {
+                            activeTaxonomy = tag
+                            if (tag == "DECISIONS") section = BrainSection.DECISIONS
+                            else if (tag == "NOTES" || tag == "DOCS") section = BrainSection.KNOWLEDGE
+                            else if (tag == "ALL") section = BrainSection.MEMORIES
+                        }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+        }
+
         // Honest summary card with Turso sync trigger
         GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
@@ -328,6 +448,16 @@ fun BrainScreen(
                         }
                     }
                 }
+            }
+
+            // F5: 2-column L0–L7 Room Memory Count Grid
+            item(key = "l0-l7-grid") {
+                MemoryTierCountGrid(memories = memories)
+            }
+
+            // F5: Agent File Cabinet // Real Storage Card
+            item(key = "file-cabinet") {
+                AgentFileCabinetCard()
             }
         }
     }
@@ -735,4 +865,161 @@ private fun DecisionEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun MemoryTierCountGrid(memories: List<MemoryRecordEntity>) {
+    val colors = LocalWaifuColors.current
+    val countsByLevel = remember(memories) {
+        (0..7).associateWith { lvl -> memories.count { it.level == lvl } }
+    }
+    GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "L0–L7 ROOM MEMORY TIERS",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.emphasis,
+            )
+            StatusChip(text = "${memories.size} TOTAL", tone = ChipTone.PERSONA)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0..7 step 2).forEach { startLevel ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(startLevel, startLevel + 1).forEach { lvl ->
+                        val count = countsByLevel[lvl] ?: 0
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(colors.surface, RoundedCornerShape(8.dp))
+                                .border(1.dp, if (lvl == 0) colors.emphasis.copy(alpha = 0.5f) else colors.panelBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "L$lvl",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (lvl == 0) colors.emphasis else colors.primary,
+                                )
+                                Text(
+                                    text = MemoryLevelNames.getOrElse(lvl) { "Memory" },
+                                    style = WaifuType.Caption,
+                                    fontSize = 9.sp,
+                                    color = colors.inkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = count.toString(),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentFileCabinetCard() {
+    val colors = LocalWaifuColors.current
+    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
+    var fileQuery by rememberSaveable { mutableStateOf("") }
+    GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "AGENT FILE CABINET // REAL STORAGE",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+                modifier = Modifier.weight(1f),
+            )
+            StatusChip(text = "LOCAL", tone = ChipTone.NEUTRAL)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("ALL", "LINKS", "REPORTS / SUMMARIES", "DOWNLOADS").forEach { tab ->
+                val selected = activeFilter == tab
+                Text(
+                    text = tab,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) colors.primary else colors.surface, RoundedCornerShape(999.dp))
+                        .clickable { activeFilter = tab }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        OutlinedTextField(
+            value = fileQuery,
+            onValueChange = { fileQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Filter files...", style = WaifuType.Caption, color = colors.inkMuted) },
+            textStyle = WaifuType.Caption.withBurmeseLineHeight(fileQuery),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colors.primary,
+                unfocusedBorderColor = colors.panelBorder,
+                focusedTextColor = colors.inkPrimary,
+                unfocusedTextColor = colors.inkPrimary,
+            ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(colors.surface, CircleShape)
+                    .border(1.dp, colors.panelBorder, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderOpen,
+                    contentDescription = null,
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = "No files stored in this category yet.",
+                style = WaifuType.Caption,
+                color = colors.inkMuted,
+            )
+        }
+    }
 }
