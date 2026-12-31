@@ -1,7 +1,11 @@
 package com.phoesai.waifuagent.ui.screens
 
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,11 +13,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -30,19 +41,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoesai.waifuagent.accessibility.WaifuAccessibilityService
@@ -69,14 +86,24 @@ import com.phoesai.waifuagent.ui.theme.ChipTone
 import com.phoesai.waifuagent.ui.theme.ChoiceChip
 import com.phoesai.waifuagent.ui.theme.GlassPanel
 import com.phoesai.waifuagent.ui.theme.GlassTint
+import com.phoesai.waifuagent.ui.theme.LocalWaifuColors
 import com.phoesai.waifuagent.ui.theme.MinTouchTarget
 import com.phoesai.waifuagent.ui.theme.ScreenColumn
 import com.phoesai.waifuagent.ui.theme.SectionTitle
 import com.phoesai.waifuagent.ui.theme.StatusChip
 import com.phoesai.waifuagent.ui.theme.WaifuPalette
 import com.phoesai.waifuagent.ui.theme.WaifuPersona
+import com.phoesai.waifuagent.ui.theme.WaifuThemeTokens
 import com.phoesai.waifuagent.ui.theme.WaifuType
 import kotlinx.coroutines.launch
+
+private enum class ControlSubTab(val label: String) {
+    GENERAL("GENERAL"),
+    AGENTS("AGENTS"),
+    INTEGRATIONS("INTEGRATIONS"),
+    WORKFLOWS("WORKFLOWS"),
+    ADVANCED("ADVANCED"),
+}
 
 @Composable
 fun ControlScreen(
@@ -97,6 +124,8 @@ fun ControlScreen(
     aiDiagnostics: AiDiagnosticsState = AiDiagnosticsState(),
 ) {
     val scope = rememberCoroutineScope()
+    val colors = LocalWaifuColors.current
+    var activeSubTab by rememberSaveable { mutableStateOf(ControlSubTab.GENERAL) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
     val tursoConfigured = secretStatuses[SecretId.TURSO_DB_URL] is SecretStatus.Saved &&
@@ -113,68 +142,160 @@ fun ControlScreen(
             },
         )
         ScreenColumn(Modifier.weight(1f)) {
-            SectionTitle("API KEYS (BYOK)")
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Text(
-                    text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
-                        "readable. Used by Chat and Tools link summary (Gemini → Groq → OpenRouter). " +
-                        "No standalone ping button yet.",
-                    style = WaifuType.Caption,
-                    color = WaifuPalette.TextSecondary,
-                )
-                SecretId.AI_KEYS.forEach { id ->
-                    SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
+            // F6 Header Strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(colors.primary, CircleShape),
+                        )
+                        Text(
+                            text = "CONTROL MATRIX:",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            color = colors.inkMuted,
+                        )
+                    }
+                    Text(
+                        text = "MASTER CONTROL // ${activeSubTab.label}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
                 }
-                OpenRouterModelField(
-                    savedOverride = settings.openRouterModelOverride,
-                    onSave = { nextSlug -> onSettingsChange { it.copy(openRouterModelOverride = nextSlug) } },
+                Text(
+                    text = "LOCAL ACTIVE",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WaifuPalette.Success,
+                    modifier = Modifier
+                        .border(1.dp, WaifuPalette.Success.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
 
-            SectionTitle("TURSO SYNC")
-            TursoSyncSection(
-                secretStatuses = secretStatuses,
-                secretStore = secretStore,
-                tursoConfigured = tursoConfigured,
-                syncState = syncUiState,
-                onError = { actionError = it },
-                onTest = { scope.launch { tursoSync.testConnection() } },
-                onSyncNow = {
-                    scope.launch {
-                        tursoSync.syncNow(fullPull = false)
-                        onSyncCompleted()
-                    }
-                },
-                onFullPull = {
-                    scope.launch {
-                        tursoSync.syncNow(fullPull = true)
-                        onSyncCompleted()
-                    }
-                },
-            )
-
-            SectionTitle("PERSONA & VOICE")
-            PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
-
-            SectionTitle("PERMISSIONS & SAFETY")
-            SafetySection(safetyPolicy, requester)
-
-            SectionTitle("XIAOMI / HYPEROS CHECKLIST")
-            HyperOsChecklist(persona = persona)
-
-            SectionTitle("DIAGNOSTICS")
-            GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Inspect real runtime state for AI Router fallbacks, Turso sync phase, " +
-                        "Android Keystore flags (never raw keys), and live permissions.",
-                    style = WaifuType.Caption,
-                    color = WaifuPalette.TextSecondary,
-                )
-                OutlinedButton(
-                    onClick = { showDiagnostics = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+            // F6 2-Row 5-Tab Sub-Navigation Grid
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.panelBg, RoundedCornerShape(12.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(12.dp))
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("Open Diagnostics", maxLines = 1, softWrap = false)
+                    listOf(ControlSubTab.GENERAL, ControlSubTab.AGENTS, ControlSubTab.INTEGRATIONS).forEach { tab ->
+                        SubTabButton(
+                            label = tab.label,
+                            selected = activeSubTab == tab,
+                            onClick = { activeSubTab = tab },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(ControlSubTab.WORKFLOWS, ControlSubTab.ADVANCED).forEach { tab ->
+                        SubTabButton(
+                            label = tab.label,
+                            selected = activeSubTab == tab,
+                            onClick = { activeSubTab = tab },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            when (activeSubTab) {
+                ControlSubTab.GENERAL -> {
+                    MasterIdentityCard(persona = persona)
+                    DynamicThemeSwitcherCard(active = persona, onSelect = onPersonaSelected)
+                    SectionTitle("API KEYS (BYOK)")
+                    GlassPanel(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Text(
+                            text = "Encrypted with Android Keystore and kept on this phone. SAVED means stored and " +
+                                "readable. Used by Chat and Tools link summary (Gemini → Groq → OpenRouter). " +
+                                "No standalone ping button yet.",
+                            style = WaifuType.Caption,
+                            color = WaifuPalette.TextSecondary,
+                        )
+                        SecretId.AI_KEYS.forEach { id ->
+                            SecretField(id, secretStatuses[id], secretStore, onError = { actionError = it })
+                        }
+                        OpenRouterModelField(
+                            savedOverride = settings.openRouterModelOverride,
+                            onSave = { nextSlug -> onSettingsChange { it.copy(openRouterModelOverride = nextSlug) } },
+                        )
+                    }
+                }
+                ControlSubTab.AGENTS -> {
+                    SectionTitle("AGENT PERSONAS")
+                    AgentsAccordionSection(active = persona, onSelect = onPersonaSelected)
+                    SectionTitle("PERSONA & VOICE")
+                    PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
+                }
+                ControlSubTab.INTEGRATIONS -> {
+                    SectionTitle("TURSO SYNC")
+                    TursoSyncSection(
+                        secretStatuses = secretStatuses,
+                        secretStore = secretStore,
+                        tursoConfigured = tursoConfigured,
+                        syncState = syncUiState,
+                        onError = { actionError = it },
+                        onTest = { scope.launch { tursoSync.testConnection() } },
+                        onSyncNow = {
+                            scope.launch {
+                                tursoSync.syncNow(fullPull = false)
+                                onSyncCompleted()
+                            }
+                        },
+                        onFullPull = {
+                            scope.launch {
+                                tursoSync.syncNow(fullPull = true)
+                                onSyncCompleted()
+                            }
+                        },
+                    )
+                }
+                ControlSubTab.WORKFLOWS -> {
+                    SectionTitle("XIAOMI / HYPEROS CHECKLIST")
+                    HyperOsChecklist(persona = persona)
+                }
+                ControlSubTab.ADVANCED -> {
+                    SectionTitle("PERMISSIONS & SAFETY")
+                    SafetySection(safetyPolicy, requester)
+
+                    SectionTitle("DIAGNOSTICS")
+                    GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Inspect real runtime state for AI Router fallbacks, Turso sync phase, " +
+                                "Android Keystore flags (never raw keys), and live permissions.",
+                            style = WaifuType.Caption,
+                            color = WaifuPalette.TextSecondary,
+                        )
+                        OutlinedButton(
+                            onClick = { showDiagnostics = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchTarget),
+                        ) {
+                            Text("Open Diagnostics", maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }
@@ -730,4 +851,280 @@ private fun HyperOsChecklist(persona: WaifuPersona) {
         ),
         persona = persona,
     )
+}
+
+@Composable
+private fun SubTabButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWaifuColors.current
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) colors.primary else Color.Transparent, shape)
+            .border(1.dp, if (selected) colors.primary else colors.panelBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun MasterIdentityCard(persona: WaifuPersona) {
+    val colors = LocalWaifuColors.current
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(persona.primaryAccent.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .border(1.dp, persona.primaryAccent, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = persona.primaryAccent,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "MASTER (OWNER)",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.inkPrimary,
+                )
+                Text(
+                    text = "Local Android Profile · Offline-first",
+                    style = WaifuType.Caption,
+                    color = colors.inkMuted,
+                )
+            }
+            StatusChip(text = "LOCAL", tone = ChipTone.PERSONA)
+        }
+        Text(
+            text = "Stored locally on this device in Room & SharedPreferences.",
+            style = WaifuType.Caption,
+            fontSize = 10.sp,
+            color = colors.inkMuted,
+        )
+    }
+}
+
+@Composable
+private fun DynamicThemeSwitcherCard(
+    active: WaifuPersona,
+    onSelect: (WaifuPersona) -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    SectionTitle("DYNAMIC UI THEME SWITCHER")
+    GlassPanel(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = colors.emphasis,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "Tap a persona theme to update HUD colors live.",
+                style = WaifuType.Caption,
+                color = colors.inkMuted,
+            )
+        }
+        val previews = listOf(
+            Triple(
+                WaifuPersona.ALICE,
+                "Navy • Gold + Cyan",
+                listOf(WaifuThemeTokens.AliceBg, WaifuThemeTokens.AliceEmphasis, WaifuThemeTokens.AlicePrimary),
+            ),
+            Triple(
+                WaifuPersona.ZERO_TWO,
+                "Wine • Orange + Amber + Pink",
+                listOf(WaifuThemeTokens.ZeroTwoBg, WaifuThemeTokens.ZeroTwoPrimary, WaifuThemeTokens.ZeroTwoEmphasis, WaifuThemeTokens.ZeroTwoSecondary),
+            ),
+            Triple(
+                WaifuPersona.MIKASA,
+                "Slate • Steel + Ice",
+                listOf(WaifuThemeTokens.MikasaBg, WaifuThemeTokens.MikasaPrimary, WaifuThemeTokens.MikasaAccent, WaifuThemeTokens.MikasaEmphasis),
+            ),
+        )
+        previews.forEach { (p, subtitle, swatches) ->
+            val selected = p == active
+            val shape = RoundedCornerShape(10.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(colors.surface, shape)
+                    .border(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) colors.emphasis else colors.panelBorder,
+                        shape = shape,
+                    )
+                    .clickable { onSelect(p) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = p.themeName,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = WaifuType.Caption,
+                        fontSize = 10.sp,
+                        color = colors.inkMuted,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    swatches.forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .background(swatch, CircleShape)
+                                .border(0.5.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                        )
+                    }
+                    if (selected) {
+                        Text(
+                            text = "ACTIVE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF050B14),
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .background(colors.emphasis, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentsAccordionSection(
+    active: WaifuPersona,
+    onSelect: (WaifuPersona) -> Unit,
+) {
+    val colors = LocalWaifuColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WaifuPersona.entries.forEach { p ->
+            var expanded by remember(p.id) { mutableStateOf(p == active) }
+            val shape = RoundedCornerShape(12.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.panelBg, shape)
+                    .border(1.dp, if (p == active) p.primaryAccent else colors.panelBorder, shape)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(p.primaryAccent.copy(alpha = 0.16f), CircleShape)
+                            .border(1.5.dp, p.primaryAccent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = p.icon,
+                            contentDescription = p.displayName,
+                            tint = p.primaryAccent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = p.displayName,
+                            style = WaifuType.CardTitle,
+                            color = colors.inkPrimary,
+                        )
+                        Text(
+                            text = p.role,
+                            style = WaifuType.Caption,
+                            fontSize = 10.sp,
+                            color = colors.inkMuted,
+                        )
+                    }
+                    Text(
+                        text = "T=${p.temperature}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.primaryAccent,
+                        modifier = Modifier
+                            .border(1.dp, p.primaryAccent.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        tint = colors.inkMuted,
+                    )
+                }
+                if (expanded) {
+                    Text(
+                        text = p.systemPrompt,
+                        style = WaifuType.Caption,
+                        color = colors.inkMuted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusChip(text = p.callsign, tone = ChipTone.PERSONA)
+                        if (p != active) {
+                            TextButton(onClick = { onSelect(p) }) {
+                                Text("Activate ${p.displayName}", color = p.primaryAccent)
+                            }
+                        } else {
+                            StatusChip(text = "ACTIVE", tone = ChipTone.SUCCESS)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
