@@ -1144,6 +1144,9 @@ private fun UtilityDeckButton(
         )
     }
 }
+
+@Composable
+private fun RibbonLink(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .clickable(onClick = onClick)
