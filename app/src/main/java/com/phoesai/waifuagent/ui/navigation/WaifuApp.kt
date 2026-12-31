@@ -440,7 +440,10 @@ fun WaifuApp(
                                             onTapForVoice = { chatController.triggerVoiceFromAssist() },
                                             orbSize = 112.dp,
                                         )
-                                        VoiceMatrixBar(state = voiceMatrixState)
+                                        VoiceMatrixBar(
+                                            state = voiceMatrixState,
+                                            labelOverride = voiceStatusLabel,
+                                        )
                                         TelemetryStrip(
                                             snapshot = telemetrySnapshot,
                                             onMemoryContextClick = { tab = AppTab.BRAIN },
