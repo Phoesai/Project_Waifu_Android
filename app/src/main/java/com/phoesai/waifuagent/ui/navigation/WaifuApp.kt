@@ -5,6 +5,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -203,8 +208,8 @@ fun WaifuApp(
     }
     val savedAiKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
     val telemetrySnapshot = TelemetrySnapshot(
-        batteryPercent = batteryInfo.first,
-        isCharging = batteryInfo.second,
+        savedAiKeys = savedAiKeyCount,
+        totalAiKeys = SecretId.AI_KEYS.size,
         heapUsedMb = heapInfo.first,
         heapMaxMb = heapInfo.second,
         syncLabel = when (syncStateLabel) {
@@ -425,31 +430,39 @@ fun WaifuApp(
                     ) {
                         tabStates.SaveableStateProvider(tab.name) {
                             when (tab) {
-                                AppTab.CHAT -> Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
+                                AppTab.CHAT -> {
+                                    val showHeroDeck = chatController.messages.isEmpty() && !chatController.isSending
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        AICoreHeroCard(
-                                            state = chatController.hudState,
-                                            persona = persona,
-                                            statusBadgeText = if (savedAiKeyCount > 0) "ONLINE" else "NO KEY",
-                                            onTapForVoice = { chatController.triggerVoiceFromAssist() },
-                                            orbSize = 112.dp,
-                                        )
-                                        VoiceMatrixBar(
-                                            state = voiceMatrixState,
-                                            labelOverride = voiceStatusLabel,
-                                        )
-                                        TelemetryStrip(
-                                            snapshot = telemetrySnapshot,
-                                            onMemoryContextClick = { tab = AppTab.BRAIN },
-                                        )
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
+                                        AnimatedVisibility(
+                                            visible = showHeroDeck,
+                                            enter = expandVertically() + fadeIn(),
+                                            exit = shrinkVertically() + fadeOut(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                AICoreHeroCard(
+                                                    state = chatController.hudState,
+                                                    persona = persona,
+                                                    statusBadgeText = if (savedAiKeyCount > 0) "ONLINE" else "NO KEY",
+                                                    onTapForVoice = { chatController.triggerVoiceFromAssist() },
+                                                    orbSize = 112.dp,
+                                                )
+                                                VoiceMatrixBar(
+                                                    state = voiceMatrixState,
+                                                    labelOverride = voiceStatusLabel,
+                                                )
+                                                TelemetryStrip(
+                                                    snapshot = telemetrySnapshot,
+                                                    onMemoryContextClick = { tab = AppTab.BRAIN },
+                                                )
+                                            }
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
                                         ChatScreen(
                                     persona = persona,
                                     settings = settings,
@@ -476,6 +489,7 @@ fun WaifuApp(
                                             )
                                         }
                                     }
+                                }
                                     AppTab.ASSISTANT -> AssistantScreen(
                                     repository = repository,
                                     reminderScheduler = reminderScheduler,

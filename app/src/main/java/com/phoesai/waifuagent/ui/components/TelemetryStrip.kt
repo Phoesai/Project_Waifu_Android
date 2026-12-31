@@ -39,8 +39,8 @@ import com.phoesai.waifuagent.ui.theme.WaifuType
  * No fake latencies, `SYNC 99.8%`, or simulated temperatures.
  */
 data class TelemetrySnapshot(
-    val batteryPercent: Int,
-    val isCharging: Boolean,
+    val savedAiKeys: Int,
+    val totalAiKeys: Int,
     val heapUsedMb: Long,
     val heapMaxMb: Long,
     val syncLabel: String,
@@ -102,7 +102,11 @@ fun TelemetryStrip(
             )
         }
 
-        val batteryProgress = (snapshot.batteryPercent.coerceIn(0, 100)) / 100f
+        val keysProgress = if (snapshot.totalAiKeys > 0) {
+            (snapshot.savedAiKeys.toFloat() / snapshot.totalAiKeys.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
         val memProgress = if (snapshot.heapMaxMb > 0L) {
             (snapshot.heapUsedMb.toFloat() / snapshot.heapMaxMb.toFloat()).coerceIn(0f, 1f)
         } else {
@@ -114,11 +118,11 @@ fun TelemetryStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TelemetryGaugeTile(
-                topLabel = "BATTERY",
-                centerValue = "${snapshot.batteryPercent.coerceIn(0, 100)}%",
-                bottomCaption = if (snapshot.isCharging) "CHARGING" else "DISCHARGING",
-                progress = batteryProgress,
-                ringColor = colors.primary,
+                topLabel = "API KEYS",
+                centerValue = "${snapshot.savedAiKeys}/${snapshot.totalAiKeys}",
+                bottomCaption = if (snapshot.savedAiKeys > 0) "READY" else "NONE SET",
+                progress = keysProgress,
+                ringColor = if (snapshot.savedAiKeys > 0) colors.primary else colors.inkMuted,
                 modifier = Modifier.weight(1f),
             )
             TelemetryGaugeTile(
