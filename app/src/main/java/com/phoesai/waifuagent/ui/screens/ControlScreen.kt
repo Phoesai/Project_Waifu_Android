@@ -714,10 +714,6 @@ private fun PersonaAndVoice(
     onSettingsChange: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     GlassPanel(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column {
-            Text("Active persona", style = WaifuType.CardTitle)
-            PersonaSwitcher(persona, onPersonaSelected)
-        }
         SettingSwitch(
             title = "Persona Lock",
             caption = "The assistant will never switch persona on its own. You still can.",
