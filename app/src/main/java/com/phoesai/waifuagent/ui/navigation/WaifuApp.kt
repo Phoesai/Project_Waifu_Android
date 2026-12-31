@@ -174,15 +174,16 @@ fun WaifuApp(
 
     val liveSttState by chatController.sttState.collectAsStateWithLifecycle()
     val liveTtsState by ttsManager.state.collectAsStateWithLifecycle()
+    val liveTtsAvailability by ttsManager.availability.collectAsStateWithLifecycle()
     val syncStateLabel = when {
-        syncUiState.isSyncing -> "SYNCING"
-        syncUiState.pendingCount > 0 -> "PENDING"
-        syncUiState.isConfigured -> "SYNCED"
+        syncUiState.phase == SyncPhase.SYNCING -> "SYNCING"
+        syncUiState.pendingChanges > 0 || syncUiState.phase == SyncPhase.PENDING -> "PENDING"
+        syncUiState.phase == SyncPhase.OK -> "SYNCED"
         else -> "OFFLINE"
     }
     val voiceMatrixState = when {
-        liveTtsState is TtsState.Unavailable -> VoiceMatrixState.NO_ENGINE
-        !settings.voiceOutputEnabled -> VoiceMatrixState.MUTED
+        liveTtsAvailability[settings.voiceLanguage] is TtsAvailability.Unavailable -> VoiceMatrixState.NO_ENGINE
+        !settings.autoSpeak -> VoiceMatrixState.MUTED
         else -> VoiceMatrixState.READY
     }
     var batteryInfo by remember { mutableStateOf(readBatteryInfo(appContext)) }
