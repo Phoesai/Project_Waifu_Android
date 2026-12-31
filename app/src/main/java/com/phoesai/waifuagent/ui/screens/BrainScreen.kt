@@ -167,6 +167,111 @@ fun BrainScreen(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // F5 Top Toolbar Row: Help, GRAPH/MATRIX segmented toggle, Fullscreen icon
+        var viewMode by rememberSaveable { mutableStateOf("MATRIX") }
+        var activeTaxonomy by rememberSaveable { mutableStateOf("ALL") }
+        var showHelp by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(
+                onClick = { showHelp = !showHelp },
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(colors.panelBg, CircleShape)
+                    .border(1.dp, colors.panelBorder, CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.HelpOutline,
+                    contentDescription = "Brain help",
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .background(colors.panelBg, RoundedCornerShape(999.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(999.dp))
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf("GRAPH", "MATRIX").forEach { mode ->
+                    val selected = viewMode == mode
+                    Text(
+                        text = mode,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Color(0xFF050B14) else colors.inkMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) colors.primary else Color.Transparent, RoundedCornerShape(999.dp))
+                            .clickable { viewMode = mode }
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = { viewMode = if (viewMode == "GRAPH") "MATRIX" else "GRAPH" },
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(colors.panelBg, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.panelBorder, RoundedCornerShape(8.dp)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = "Toggle graph view",
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        if (showHelp) {
+            GlassPanel(contentPadding = PaddingValues(10.dp)) {
+                Text(
+                    text = "Offline-first Room SQLite vault (L0–L7). L0 invariants are read-only and never overwritten by Turso sync.",
+                    style = WaifuType.Caption,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+
+        // Taxonomy filter chips row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("ALL", "PROJECTS", "NOTES", "DOCS", "IDEAS", "DECISIONS").forEach { tag ->
+                val selected = activeTaxonomy == tag
+                val accent = if (tag == "PROJECTS") colors.emphasis else colors.primary
+                Text(
+                    text = tag,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) Color(0xFF050B14) else accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) accent else Color.Transparent, RoundedCornerShape(999.dp))
+                        .border(1.dp, if (selected) accent else colors.panelBorder, RoundedCornerShape(999.dp))
+                        .clickable {
+                            activeTaxonomy = tag
+                            if (tag == "DECISIONS") section = BrainSection.DECISIONS
+                            else if (tag == "NOTES" || tag == "DOCS") section = BrainSection.KNOWLEDGE
+                            else if (tag == "ALL") section = BrainSection.MEMORIES
+                        }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+        }
+
         // Honest summary card with Turso sync trigger
         GlassPanel(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
