@@ -215,6 +215,15 @@ fun ChatScreen(
     val savedKeyCount = SecretId.AI_KEYS.count { secretStatuses[it] is SecretStatus.Saved }
 
     Column(modifier.fillMaxSize().imePadding()) {
+        controller.lastCreatedReminder?.let { reminder ->
+            F7ReminderStrip(
+                title = reminder.title,
+                onDismiss = controller::dismissCreatedReminder,
+                onUndo = controller::undoCreatedReminder,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -230,13 +239,21 @@ fun ChatScreen(
                     onClearClick = onClearChat,
                 )
             }
-            item(key = "hud") {
-                AICoreHUD(hudState, persona, orbSize = 132.dp)
-            }
-            item(key = "quick-actions") {
-                QuickActionRow(
+            item(key = "links-drawer") {
+                IntelligentLinksCard(
                     enabled = !controller.isSending,
-                    onAction = { action -> controller.submit(persona, settings, overrideText = action.prompt) },
+                    onVaultClick = onOpenBrain,
+                    onAnalyze = { query ->
+                        if (query.isNotBlank()) {
+                            controller.submit(persona, settings, overrideText = query)
+                        }
+                    },
+                )
+            }
+            item(key = "stream-header") {
+                StreamHeaderBar(
+                    hasMessages = controller.messages.isNotEmpty(),
+                    onClearClick = onClearChat,
                 )
             }
             if (controller.messages.isEmpty()) {
