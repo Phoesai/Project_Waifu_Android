@@ -134,6 +134,13 @@ class ChatController(
         if (gemini !is SttState.Idle) gemini else device
     }.stateIn(scope, SharingStarted.Eagerly, SttState.Idle)
 
+    /** Observable rate-limit cooldown snapshot (key -> remaining ms) for F10 UI. */
+    val rateLimitCooldowns: StateFlow<Map<String, Long>> = router.rateLimitCooldowns
+
+    fun refreshRateLimitCooldowns() {
+        router.refreshRateLimitCooldowns()
+    }
+
     val messages = mutableStateListOf<ChatMessage>()
     var inputText by mutableStateOf("")
     var attachedImageUri by mutableStateOf<Uri?>(null)
