@@ -165,6 +165,7 @@ class AiRouter(
             when (outcome) {
                 is ProviderOutcome.Success -> {
                     rateLimitGovernor.recordSuccess(rateKey)
+                    refreshRateLimitCooldowns()
                     return AiResult.Success(
                         text = outcome.text,
                         provider = provider,
@@ -174,6 +175,7 @@ class AiRouter(
                 }
                 is ProviderOutcome.Failure -> {
                     attempts += AttemptSummary(provider, model, outcome.reason)
+                    refreshRateLimitCooldowns()
                     if (outcome.stopChain) break
                 }
             }
