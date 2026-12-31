@@ -449,6 +449,16 @@ fun BrainScreen(
                     }
                 }
             }
+
+            // F5: 2-column L0–L7 Room Memory Count Grid
+            item(key = "l0-l7-grid") {
+                MemoryTierCountGrid(memories = memories)
+            }
+
+            // F5: Agent File Cabinet // Real Storage Card
+            item(key = "file-cabinet") {
+                AgentFileCabinetCard()
+            }
         }
     }
 
