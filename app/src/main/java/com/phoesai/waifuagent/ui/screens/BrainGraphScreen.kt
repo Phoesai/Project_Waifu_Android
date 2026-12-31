@@ -359,8 +359,8 @@ fun BrainGraphScreen(
                     )
                     QuickActionPill(
                         label = "+ DECISION",
-                        background = WaifuThemeTokens.ZeroTwoPrimary,
-                        textColor = Color.White,
+                        background = colors.emphasis,
+                        textColor = Color.Black,
                         onClick = onAddDecision,
                     )
                 }
