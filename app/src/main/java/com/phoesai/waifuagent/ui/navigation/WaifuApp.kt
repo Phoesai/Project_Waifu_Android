@@ -60,10 +60,12 @@ import com.phoesai.waifuagent.data.security.SecretStatus
 import com.phoesai.waifuagent.data.security.SecretStore
 import com.phoesai.waifuagent.data.settings.AppSettings
 import com.phoesai.waifuagent.data.settings.AppSettingsRepository
+import com.phoesai.waifuagent.data.sync.SyncPhase
 import com.phoesai.waifuagent.data.sync.TursoSyncRepository
 import com.phoesai.waifuagent.data.tools.ToolRunner
 import com.phoesai.waifuagent.data.voice.SttManager
 import com.phoesai.waifuagent.data.voice.SttState
+import com.phoesai.waifuagent.data.voice.TtsAvailability
 import com.phoesai.waifuagent.data.voice.TtsManager
 import com.phoesai.waifuagent.data.voice.TtsState
 import com.phoesai.waifuagent.service.FloatingOrbService
