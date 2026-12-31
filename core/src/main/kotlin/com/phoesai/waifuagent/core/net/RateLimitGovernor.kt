@@ -66,6 +66,21 @@ class RateLimitGovernor(
      */
     fun isCoolingDown(key: String): Boolean = remainingCooldownMs(key) > 0L
 
+    /**
+     * Returns a snapshot of all active cooling-down keys mapped to their remaining cooldown ms.
+     */
+    fun snapshot(): Map<String, Long> {
+        val now = nowMs()
+        val active = mutableMapOf<String, Long>()
+        for ((key, state) in states) {
+            val remaining = (state.cooldownUntilMs - now).coerceAtLeast(0L)
+            if (remaining > 0L) {
+                active[key] = remaining
+            }
+        }
+        return active
+    }
+
     private fun exponentialBackoffMs(consecutive429: Int): Long {
         val exponent = (consecutive429 - 1).coerceAtLeast(0)
         var delay = INITIAL_BACKOFF_MS
