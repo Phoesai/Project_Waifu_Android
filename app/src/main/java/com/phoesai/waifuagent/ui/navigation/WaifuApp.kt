@@ -480,6 +480,7 @@ fun WaifuApp(
                                             )
                                         }
                                     }
+                                }
                                     AppTab.ASSISTANT -> AssistantScreen(
                                     repository = repository,
                                     reminderScheduler = reminderScheduler,
