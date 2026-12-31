@@ -256,6 +256,14 @@ fun ControlScreen(
                     PersonaAndVoice(settings, persona, sttManager, ttsManager, onPersonaSelected, onSettingsChange)
                 }
                 ControlSubTab.INTEGRATIONS -> {
+                    SectionTitle("SERVICES & CLOUD CONNECTIONS")
+                    ServicesConnectionsSection(
+                        secretStatuses = secretStatuses,
+                        syncState = syncUiState,
+                        tursoConfigured = tursoConfigured,
+                        onTestTurso = { scope.launch { tursoSync.testConnection() } },
+                        onOpenKeys = { activeSubTab = ControlSubTab.GENERAL },
+                    )
                     SectionTitle("TURSO SYNC")
                     TursoSyncSection(
                         secretStatuses = secretStatuses,
@@ -277,12 +285,26 @@ fun ControlScreen(
                             }
                         },
                     )
+                    SectionTitle("ROOM-BACKED ANALYTICS")
+                    AnalyticsKpiAndChartSection(
+                        secretStatuses = secretStatuses,
+                        syncState = syncUiState,
+                        activePersona = persona,
+                    )
                 }
                 ControlSubTab.WORKFLOWS -> {
+                    SectionTitle("LOCAL AUTOMATION")
+                    LocalWorkflowsSection(
+                        settings = settings,
+                        onSettingsChange = onSettingsChange,
+                    )
                     SectionTitle("XIAOMI / HYPEROS CHECKLIST")
                     HyperOsChecklist(persona = persona)
                 }
                 ControlSubTab.ADVANCED -> {
+                    SectionTitle("RATE LIMIT & FAILOVER HEALTH")
+                    RateLimitGovernorPanel(secretStatuses = secretStatuses)
+
                     SectionTitle("PERMISSIONS & SAFETY")
                     SafetySection(safetyPolicy, requester)
 
