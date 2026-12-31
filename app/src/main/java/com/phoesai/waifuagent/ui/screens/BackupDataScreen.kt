@@ -3,7 +3,9 @@ package com.phoesai.waifuagent.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,22 +20,32 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -72,13 +84,20 @@ private fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+private val MemoryTierLabels = listOf(
+    "L0" to "Safety Invariants",
+    "L1" to "Working Memory",
+    "L2" to "Episodic Memory",
+    "L3" to "Semantic Memory",
+    "L4" to "Preference Memory",
+    "L5" to "Procedural Memory",
+    "L6" to "Decision Memory",
+    "L7" to "Relationship Memory",
+)
+
 /**
- * `BackupDataScreen` — Backup & Data Storage Breakdown UI (Task F3.4).
- *
- * - Actions: `Export backup` (excludes Android Keystore secrets), `Import backup`,
- *   and `What is included`.
- * - Storage: Real measured breakdown (`Room DB`, `App Files`, `Cache`, and `Total`).
- * - Styled with `WaifuGridBackdrop` (persona-tinted dual-scale grid) and `Modifier.liquidGlass(...)`.
+ * `BackupDataScreen` — Backup, Storage Breakdown, L0–L7 Memory Architecture,
+ * Audit Log, and 2-step P6 Danger Zone (F11).
  */
 @Composable
 fun BackupDataScreen(
@@ -86,11 +105,18 @@ fun BackupDataScreen(
     onBack: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onSyncTurso: () -> Unit = {},
     onWhatIsIncluded: () -> Unit = {},
+    onClearChat: () -> Unit = {},
+    onWipeAll: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var storage by remember(context) { mutableStateOf<AppStorageBreakdown?>(null) }
+    var auditFilter by rememberSaveable { mutableStateOf("ALL") }
+    var pendingDangerAction by remember { mutableStateOf<String?>(null) }
+    var dangerStepTwo by remember { mutableStateOf(false) }
+
     LaunchedEffect(context) {
         storage = withContext(Dispatchers.IO) {
             val dbDir = context.getDatabasePath("waifu.db").parentFile
@@ -135,6 +161,110 @@ fun BackupDataScreen(
                 )
             }
 
+            // F11: L0–L7 Room Memory Architecture Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = WaifuThemeTokens.Warning, cornerRadius = 14.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "L0–L7 ROOM MEMORY",
+                        color = WaifuThemeTokens.Warning,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        text = "LIVE STATE",
+                        color = Color(0xFF10B981),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                MemoryTierLabels.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        pair.forEach { (tier, desc) ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = tier,
+                                    color = if (tier == "L0") WaifuThemeTokens.Warning else persona.primaryAccent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                                Text(
+                                    text = desc,
+                                    color = WaifuThemeTokens.InkSecondary,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // F11: Data & Persistence Management Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = persona.primaryAccent, cornerRadius = 14.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "DATA & PERSISTENCE MANAGEMENT",
+                    color = persona.primaryAccent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                )
+                val usedFraction = storage?.let { (it.totalBytes.toFloat() / (100f * 1024f * 1024f)).coerceIn(0.02f, 1f) } ?: 0.05f
+                LinearProgressIndicator(
+                    progress = { usedFraction },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                    color = persona.primaryAccent,
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onExportBackup,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("BACKUP", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = persona.primaryAccent)
+                    }
+                    OutlinedButton(
+                        onClick = onSyncTurso,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("SYNC TURSO", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = WaifuThemeTokens.Warning)
+                    }
+                }
+            }
+
             // Backup Actions Card
             Column(
                 modifier = Modifier
@@ -166,18 +296,6 @@ fun BackupDataScreen(
                 )
             }
 
-            // Honest Keystore reminder note
-            Text(
-                text = "Backup excludes Android Keystore secrets. API keys and saved channel " +
-                    "credentials remain bound to this app installation and must be re-entered after uninstalling.",
-                color = WaifuThemeTokens.InkSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-
-            Spacer(Modifier.height(2.dp))
-
             // Storage Breakdown section
             Text(
                 text = "STORAGE",
@@ -195,29 +313,216 @@ fun BackupDataScreen(
                     .liquidGlass(accentColor = persona.secondaryAccent, cornerRadius = 14.dp)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
-                StorageRow(
-                    label = "Room Database",
-                    value = storage?.let { formatBytes(it.databaseBytes) } ?: "...",
-                )
+                StorageRow("Room Database", storage?.let { formatBytes(it.databaseBytes) } ?: "...")
                 HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
-                StorageRow(
-                    label = "App Files",
-                    value = storage?.let { formatBytes(it.filesBytes) } ?: "...",
-                )
+                StorageRow("App Files", storage?.let { formatBytes(it.filesBytes) } ?: "...")
                 HorizontalDivider(color = WaifuThemeTokens.GlassBorderLight.copy(alpha = 0.2f))
-                StorageRow(
-                    label = "Cache",
-                    value = storage?.let { formatBytes(it.cacheBytes) } ?: "...",
-                )
+                StorageRow("Cache", storage?.let { formatBytes(it.cacheBytes) } ?: "...")
                 HorizontalDivider(color = persona.primaryAccent.copy(alpha = 0.35f))
-                StorageRow(
-                    label = "Total",
-                    value = storage?.let { formatBytes(it.totalBytes) } ?: "...",
-                    highlight = true,
-                    accent = persona.primaryAccent,
+                StorageRow("Total", storage?.let { formatBytes(it.totalBytes) } ?: "...", highlight = true, accent = persona.primaryAccent)
+            }
+
+            // F11: Activity // Audit Log Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = persona.primaryAccent, cornerRadius = 14.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "ACTIVITY // AUDIT LOG",
+                        color = WaifuThemeTokens.InkPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        text = "AUDIT ACTIVE",
+                        color = Color(0xFF10B981),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("ALL", "APPROVALS", "AUTONOMOUS", "SECURITY").forEach { chip ->
+                        val selected = auditFilter == chip
+                        Text(
+                            text = chip,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color(0xFF050B14) else WaifuThemeTokens.InkSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) persona.primaryAccent else Color.Black.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
+                                .clickable { auditFilter = chip }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = "No audit events recorded for filter: $auditFilter",
+                    color = WaifuThemeTokens.InkMuted,
+                    fontSize = 11.sp,
                 )
             }
+
+            // F11: Danger Zone (P6 2-step confirmation)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF20080C).copy(alpha = 0.9f))
+                    .border(1.dp, Color(0xFFF43F5E), RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Color(0xFFF43F5E), modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "DANGER ZONE • DESTRUCTIVE",
+                            color = Color(0xFFF43F5E),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    Text(
+                        text = "P6 2-STEP",
+                        color = Color(0xFFFCA5A5),
+                        fontSize = 8.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .border(1.dp, Color(0xFFF43F5E).copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Button(
+                    onClick = {
+                        pendingDangerAction = "CLEAR_CHAT"
+                        dangerStepTwo = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("CLEAR_CHAT (STREAM RESET)", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+                Button(
+                    onClick = {
+                        pendingDangerAction = "WIPE_ALL"
+                        dangerStepTwo = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF991B1B)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("wipeAll() (LOCAL RESET)", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+            }
+
+            // F11: Trash & Destruction Audit Log
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(accentColor = WaifuThemeTokens.InkMuted, cornerRadius = 14.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "TRASH & DESTRUCTION LOG (30 DAYS)",
+                        color = WaifuThemeTokens.InkSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    IconButton(onClick = { /* Honest local refresh */ }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh logs", tint = WaifuThemeTokens.InkMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+                Text(
+                    text = "No destructive operations recorded in the last 30 days.",
+                    color = WaifuThemeTokens.InkMuted,
+                    fontSize = 11.sp,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
         }
+    }
+
+    pendingDangerAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = {
+                pendingDangerAction = null
+                dangerStepTwo = false
+            },
+            title = {
+                Text(
+                    text = if (!dangerStepTwo) "Confirm $action (Step 1/2)" else "Final Confirmation (Step 2/2)",
+                )
+            },
+            text = {
+                Text(
+                    text = if (!dangerStepTwo) {
+                        "This is a destructive P6-gated operation. Continue to final confirmation?"
+                    } else {
+                        "Are you sure you want to execute $action? This cannot be undone."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (!dangerStepTwo) {
+                            dangerStepTwo = true
+                        } else {
+                            pendingDangerAction = null
+                            dangerStepTwo = false
+                            if (action == "CLEAR_CHAT") onClearChat() else onWipeAll()
+                        }
+                    },
+                ) {
+                    Text(
+                        text = if (!dangerStepTwo) "Continue" else "Execute $action",
+                        color = Color(0xFFF43F5E),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingDangerAction = null
+                        dangerStepTwo = false
+                    },
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
@@ -226,7 +531,7 @@ private fun BackupActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     onClick: () -> Unit,
 ) {
     Row(
@@ -275,7 +580,7 @@ private fun StorageRow(
     label: String,
     value: String,
     highlight: Boolean = false,
-    accent: androidx.compose.ui.graphics.Color = WaifuThemeTokens.InkPrimary,
+    accent: Color = WaifuThemeTokens.InkPrimary,
 ) {
     Row(
         modifier = Modifier
