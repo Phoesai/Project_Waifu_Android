@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.phoesai.waifuagent.accessibility.ScreenReadResult
+import com.phoesai.waifuagent.core.tasks.TaskCommand
+import com.phoesai.waifuagent.core.tasks.parseTaskCommand
 import com.phoesai.waifuagent.data.ai.AiResult
 import com.phoesai.waifuagent.data.ai.AiRouter
 import com.phoesai.waifuagent.data.ai.AudioTranscriptionResult
@@ -131,6 +133,13 @@ class ChatController(
     val sttState: StateFlow<SttState> = combine(geminiSttState, stt.state) { gemini, device ->
         if (gemini !is SttState.Idle) gemini else device
     }.stateIn(scope, SharingStarted.Eagerly, SttState.Idle)
+
+    /** Observable rate-limit cooldown snapshot (key -> remaining ms) for F10 UI. */
+    val rateLimitCooldowns: StateFlow<Map<String, Long>> = router.rateLimitCooldowns
+
+    fun refreshRateLimitCooldowns() {
+        router.refreshRateLimitCooldowns()
+    }
 
     val messages = mutableStateListOf<ChatMessage>()
     var inputText by mutableStateOf("")
@@ -546,6 +555,14 @@ class ChatController(
                 executeLocalCommand(persona, settings, text, command)
                 return
             }
+            val taskCommand = parseTaskCommand(text)
+            if (taskCommand != null) {
+                inputText = ""
+                cjkWarning = null
+                pendingDelegation = null
+                executeTaskCommandFastPath(persona, text, taskCommand)
+                return
+            }
         }
         if (!bypassDelegation) {
             val suggestion = PersonaDelegation.suggest(text, hasImage = imageUri != null, activePersona = persona)
@@ -930,6 +947,51 @@ class ChatController(
             delay(1_800L)
             if (activeRequestId == requestId && !isSending && pendingDelegation == null && hudState == AICoreState.SUCCESS) {
                 hudState = AICoreState.IDLE
+            }
+        }
+    }
+
+    /** Runs a parsed EN/MY task command locally without calling any AI provider. */
+    private fun executeTaskCommandFastPath(
+        persona: WaifuPersona,
+        text: String,
+        command: TaskCommand,
+    ) {
+        val requestId = ++activeRequestId
+        settleHud()
+        lastErrorMissingKeys = false
+        isSending = true
+        hudState = AICoreState.EXECUTING
+        activeJob = scope.launch {
+            try {
+                addMessage(ChatMessage(role = MessageRole.USER, personaId = persona.id, text = text))
+                if (activeRequestId != requestId) return@launch
+                val notice = when (command) {
+                    is TaskCommand.Complete ->
+                        "Task fast-path recognized: mark **${command.target}** as completed. Open **ASSISTANT** to review."
+                    is TaskCommand.SetPriority ->
+                        "Task fast-path recognized: set **${command.target}** priority to **${command.priority}**. Open **ASSISTANT** to review."
+                    is TaskCommand.Reschedule ->
+                        "Task fast-path recognized: reschedule **${command.target}** to **${command.whenText}**. Open **ASSISTANT** to review."
+                    is TaskCommand.Delete ->
+                        "Safety gate (`P6`): deleting **${command.target}** requires explicit confirmation in **ASSISTANT**."
+                }
+                addMessage(
+                    ChatMessage(
+                        role = MessageRole.SYSTEM,
+                        personaId = persona.id,
+                        text = notice,
+                        isLocalNotice = true,
+                    ),
+                )
+                if (activeRequestId != requestId) return@launch
+                hudState = AICoreState.SUCCESS
+                scheduleIdleReset(requestId)
+            } finally {
+                if (activeRequestId == requestId) {
+                    isSending = false
+                    activeJob = null
+                }
             }
         }
     }

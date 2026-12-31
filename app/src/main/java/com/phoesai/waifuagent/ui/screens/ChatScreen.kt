@@ -693,6 +693,7 @@ private fun ChatBubble(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val msgPersona = WaifuPersona.fromId(message.personaId)
+    var feedback by remember(message.id) { mutableStateOf<Int?>(null) } // 1 = up, -1 = down
 
     when (message.role) {
         MessageRole.USER -> {
@@ -792,6 +793,28 @@ private fun ChatBubble(
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
+                            }
+                            IconButton(
+                                onClick = { feedback = if (feedback == 1) null else 1 },
+                                modifier = Modifier.size(MinTouchTarget),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ThumbUp,
+                                    contentDescription = "Helpful reply",
+                                    tint = if (feedback == 1) msgPersona.primaryAccent else WaifuPalette.TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { feedback = if (feedback == -1) null else -1 },
+                                modifier = Modifier.size(MinTouchTarget),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ThumbDown,
+                                    contentDescription = "Needs improvement",
+                                    tint = if (feedback == -1) WaifuPalette.DangerText else WaifuPalette.TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
@@ -1011,6 +1034,114 @@ private fun ChatInputBar(
                 onClick = onOpenProposals,
             )
         }
+        // F7: 6-button utility deck (Mic, Web, Attach, Memory, Action, Agent)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            UtilityDeckButton(
+                icon = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                label = if (isListening) "Mic ON" else "Mic",
+                active = isListening,
+                enabled = micEnabled,
+                onClick = onToggleMic,
+                modifier = Modifier.weight(1f),
+            )
+            UtilityDeckButton(
+                icon = Icons.Rounded.Language,
+                label = "Web",
+                active = false,
+                enabled = !isSending,
+                onClick = onToggleLanguage,
+                modifier = Modifier.weight(1f),
+            )
+            UtilityDeckButton(
+                icon = Icons.Rounded.AddPhotoAlternate,
+                label = "Attach",
+                active = hasAttachment,
+                enabled = !isSending,
+                onClick = onPickImage,
+                modifier = Modifier.weight(1f),
+            )
+            UtilityDeckButton(
+                icon = Icons.Rounded.Psychology,
+                label = "Memory",
+                active = injectedMemoryCount > 0,
+                enabled = true,
+                onClick = onOpenBrain,
+                modifier = Modifier.weight(1f),
+            )
+            UtilityDeckButton(
+                icon = Icons.Rounded.FactCheck,
+                label = "Action",
+                active = pendingProposalCount > 0,
+                accentOverride = if (pendingProposalCount > 0) WaifuPalette.Warning else null,
+                enabled = true,
+                onClick = onOpenProposals,
+                modifier = Modifier.weight(1f),
+            )
+            UtilityDeckButton(
+                icon = Icons.Rounded.SupportAgent,
+                label = "Agent",
+                active = false,
+                enabled = true,
+                onClick = onOpenProposals,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UtilityDeckButton(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentOverride: Color? = null,
+) {
+    val colors = LocalWaifuColors.current
+    val tint = when {
+        !enabled -> colors.inkMuted.copy(alpha = 0.4f)
+        accentOverride != null -> accentOverride
+        active -> colors.primary
+        else -> colors.inkMuted
+    }
+    val borderColor = when {
+        accentOverride != null -> accentOverride.copy(alpha = 0.7f)
+        active -> colors.primary.copy(alpha = 0.7f)
+        else -> colors.panelBorder
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(if (active) tint.copy(alpha = 0.14f) else colors.surface, shape)
+            .border(1.dp, borderColor, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label.uppercase(),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 8.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
